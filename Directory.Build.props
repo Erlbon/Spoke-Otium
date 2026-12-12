@@ -1,0 +1,17 @@
+<Project>
+  <!-- Spoke-Otium's own build settings. When Roda builds Otium.Engine from its submodule (Spokes/Spoke-Otium), this
+       file is the one MSBuild finds, not Roda's, so nothing of Roda's build reaches in here except properties passed on
+       the command line (such as -p:RodaPE=true). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Platforms>x64;AnyCPU</Platforms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>0.1.0</Version>
+    <Company>Spoke-Otium</Company>
+    <Product>Spoke-Otium</Product>
+    <Copyright>Copyright 2026 the Spoke-Otium contributors</Copyright>
+  </PropertyGroup>
+</Project>

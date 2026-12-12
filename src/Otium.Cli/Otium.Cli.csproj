@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- otium.exe: starts a game from the command line, the way Roda's Games room will. For trying the engine on a PC or
+       in a test machine without Roda. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>otium</AssemblyName>
+    <RootNamespace>Otium.Cli</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Otium.Engine\Otium.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

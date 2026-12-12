@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Spoke-Otium's engine: starts console games with ares (ISC), which runs as a program of its own. No code of
+       ares is in here: the console names, file types, key list and settings paths are facts read from ares v148's
+       source, and are named where they are used. -->
+  <PropertyGroup>
+    <RootNamespace>Otium.Engine</RootNamespace>
+    <Description>Spoke-Otium's engine: starts console games with ares in full screen, with the settings, keys and system files the game needs.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Otium.Tests" />
+  </ItemGroup>
+
+</Project>

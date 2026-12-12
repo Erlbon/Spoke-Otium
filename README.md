@@ -1,0 +1,66 @@
+# Spoke-Otium
+
+The games engine for [Roda](https://github.com/Erlbon/Roda): it starts console games for Roda's Games room. *Otium* is
+Latin for leisure: the time that is your own. Like every Roda Spoke, it has a repository and a licence of its own:
+Apache 2.0.
+
+It starts games with [ares](https://ares-emu.net) (ISC), a multi-system emulator that runs as a program of its own.
+No code of ares is in here. Roda chose ares as its one engine for now, and set RetroArch aside (Roda's roadmap,
+section 3ao, questions 2800-2806).
+
+- `Otium.Engine` is a .NET 10 library (`net10.0-windows`, 64-bit Windows 10 and 11).
+- `otium.exe` (`Otium.Cli`) starts a game from the command line, the way the Games room will. It is for trying the
+  engine on a PC or in a test machine without Roda.
+- `Otium.Tests` tests the engine's rules. ares is not started there.
+
+## What it does
+
+`AresLauncher.StartAsync` starts a game and returns once it is up or has failed. On the way it does what ares leaves to
+the program that starts it (found in a trial of ares v148 on 12 Dec 2026):
+
+| Step | Why |
+|---|---|
+| Finds the console from the file | ares refuses a `.gb` file without being told the console. `.gb` and `.bin` are told apart by their first bytes. A CD (`.cue`, `.chd`) is not named yet |
+| Says when a console's own system file is missing, before ares starts | Roda's 2804A. A system file the person points at is found by its checksum |
+| Writes ares's settings file | Keys (nothing is bound in ares from the start), Escape to leave the game, the saves folder, the system files. ares keeps its own defaults for the rest |
+| Starts ares in kiosk mode and full screen, with the console named | No menus, no file dialog, nothing of ares's own look |
+| Tries again with Direct3D when ares's video driver fails | ares crashed with its own choice (OpenGL 3.2) on a PC with no graphics card, and does not fall back by itself |
+| Gives ares the keyboard | ares does not take it when another program starts it |
+| Holds the speed on a PC without sound | ares waits on the sound to keep a game at the console's speed. Without a sound device the NES test ran close to four times too fast; waiting on the screen instead held it at 62 pictures a second |
+| Reads ares's words, not its exit code | In kiosk mode ares says what went wrong in its output, and exits with 0 either way |
+
+`AresSession.CloseAsync` closes a game as ares's own close button does, and ends ares only when it does not answer.
+
+## Use
+
+```powershell
+otium play game.nes --ares <folder>\ares.exe --settings <folder>\settings.bml
+otium play game.gba --ares <folder>\ares.exe --settings <folder>\settings.bml --system-file <folder>\gba_bios.bin
+otium consoles
+otium identify <file>
+```
+
+`otium help` lists every option. The keys: arrows, X and Z (the NES's A and B), S and A, Q and W, Return for Start,
+Right Shift for Select, Escape to leave.
+
+## Tried
+
+In a Hyper-V test machine with no graphics card and no sound device (12 Dec 2026), with the free 240p Test Suite: the
+NES test started from an empty settings folder in 5.9 s (with the switch to Direct3D), took the keys, kept to 62
+pictures a second, and Escape left it. The Game Boy test started as Game Boy Color, which its header allows. The Game
+Boy Advance test was refused before ares started, for want of its system file. A `.cue` file was refused as not known.
+
+Not tried: a controller, sound, saves, and any console past the Game Boy with a game.
+
+## How Roda uses it
+
+Roda holds this repository as a git submodule in `Spokes/Spoke-Otium` and references `Otium.Engine` as a project, as it
+does Spoke-Fanum. ares itself comes as a program of its own.
+
+## Build and test
+
+```powershell
+dotnet build Spoke-Otium.slnx -p:Platform=x64
+dotnet test  Spoke-Otium.slnx -p:Platform=x64
+dotnet publish src\Otium.Cli\Otium.Cli.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+```

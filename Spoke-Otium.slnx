@@ -1,0 +1,12 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/Otium.Engine/Otium.Engine.csproj" />
+    <Project Path="src/Otium.Cli/Otium.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Otium.Tests/Otium.Tests.csproj" />
+  </Folder>
+</Solution>
