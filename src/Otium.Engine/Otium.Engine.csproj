@@ -12,4 +12,9 @@
     <InternalsVisibleTo Include="Otium.Tests" />
   </ItemGroup>
 
+  <!-- the game names from libretro-database (CC BY-SA 4.0), made by tools\Make-GameNames.ps1 -->
+  <ItemGroup>
+    <EmbeddedResource Include="GameNames.tsv.gz" LogicalName="Otium.Engine.GameNames.tsv.gz" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,228 @@
+using System.Text;
+using Otium.Engine;
+
+namespace Otium.Tests;
+
+public class LibraryTests : IDisposable
+{
+    readonly string folder = Path.Combine(Path.GetTempPath(), "otium-test-" + Guid.NewGuid().ToString("N"));
+
+    public LibraryTests() => Directory.CreateDirectory(folder);
+
+    public void Dispose() => Directory.Delete(folder, recursive: true);
+
+    string Write(string name, byte[] bytes)
+    {
+        string path = Path.Combine(folder, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    static byte[] At(int size, params (int Offset, byte[] Bytes)[] marks)
+    {
+        var data = new byte[size];
+        foreach (var (offset, bytes) in marks) bytes.CopyTo(data, offset);
+        return data;
+    }
+
+    /// <summary>A small ISO 9660 image of 2048-byte sectors with a system name and a SYSTEM.CNF in its root.</summary>
+    static byte[] Iso(string systemName, string? systemCnf)
+    {
+        var data = new byte[2048 * 24];
+        int pvd = 16 * 2048;
+        data[pvd] = 1;
+        Encoding.ASCII.GetBytes("CD001").CopyTo(data, pvd + 1);
+        Encoding.ASCII.GetBytes(systemName.PadRight(32)).CopyTo(data, pvd + 8);
+        // the root directory record: at sector 20, one sector long
+        BitConverter.GetBytes(20u).CopyTo(data, pvd + 156 + 2);
+        BitConverter.GetBytes(2048u).CopyTo(data, pvd + 156 + 10);
+        if (systemCnf is not null)
+        {
+            int record = 20 * 2048;
+            byte[] name = Encoding.ASCII.GetBytes("SYSTEM.CNF;1");
+            data[record] = (byte)(33 + name.Length + 1);
+            BitConverter.GetBytes(21u).CopyTo(data, record + 2);
+            BitConverter.GetBytes((uint)systemCnf.Length).CopyTo(data, record + 10);
+            data[record + 32] = (byte)name.Length;
+            name.CopyTo(data, record + 33);
+            Encoding.ASCII.GetBytes(systemCnf).CopyTo(data, 21 * 2048);
+        }
+        return data;
+    }
+
+    [Fact]
+    public void A_GameCube_and_a_Wii_disc_are_told_apart_by_their_magic_number()
+    {
+        Assert.Same(GameSystems.GameCube, DiscProbe.Probe(Write("a.iso", At(0x100, (0x1C, [0xC2, 0x33, 0x9F, 0x3D])))));
+        Assert.Same(GameSystems.Wii, DiscProbe.Probe(Write("b.iso", At(0x100, (0x18, [0x5D, 0x1C, 0x9E, 0xA3])))));
+    }
+
+    [Fact]
+    public void A_PlayStation_2_disc_boots_with_BOOT2_and_a_PlayStation_one_with_BOOT()
+    {
+        Assert.Same(GameSystems.PlayStation2, DiscProbe.Probe(Write("ps2.iso", Iso("PLAYSTATION", "BOOT2 = cdrom0:\\SLUS_200.62;1"))));
+        Assert.Same(GameSystems.PlayStation, DiscProbe.Probe(Write("ps1.iso", Iso("PLAYSTATION", "BOOT = cdrom:\\SCUS_944.26;1"))));
+        Assert.Same(GameSystems.Psp, DiscProbe.Probe(Write("psp.iso", Iso("PSP GAME", null))));
+    }
+
+    [Fact]
+    public void A_Sega_CD_is_read_through_its_cue_sheet_in_raw_sectors()
+    {
+        var raw = new byte[2352 * 20];
+        new byte[] { 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00 }.CopyTo(raw, 0);
+        raw[15] = 1;
+        Encoding.ASCII.GetBytes("SEGA SEGASATURN").CopyTo(raw, 16);
+        Write("Game (Track 1).bin", raw);
+        string cue = Write("Game.cue", Encoding.ASCII.GetBytes("FILE \"Game (Track 1).bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n"));
+        Assert.Same(GameSystems.Saturn, DiscProbe.Probe(cue));
+    }
+
+    [Fact]
+    public void A_cue_sheets_tracks_are_part_of_its_game_not_games_of_their_own()
+    {
+        var raw = new byte[2352 * 20];
+        new byte[] { 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00 }.CopyTo(raw, 0);
+        raw[15] = 1;
+        Encoding.ASCII.GetBytes("SEGADISCSYSTEM").CopyTo(raw, 16);
+        Write("cd\\Game (Track 1).bin", raw);
+        Write("cd\\Game (Track 2).bin", new byte[2352]);
+        Write("cd\\Game.cue", Encoding.ASCII.GetBytes("FILE \"Game (Track 1).bin\" BINARY\n  TRACK 01 MODE1/2352\nFILE \"Game (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n"));
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+
+        var game = Assert.Single(GameScanner.Scan(library));
+        Assert.Equal("Game", game.Name);
+        Assert.Same(GameSystems.MegaCD, game.System);
+    }
+
+    [Fact]
+    public void Cartridges_are_found_by_file_type_and_a_file_nobody_can_place_waits_for_the_person()
+    {
+        Write("roms\\Some Game (USA).nes", At(64, (0, "NES\u001a"u8.ToArray())));
+        Write("roms\\notes.txt", "not a game"u8.ToArray());
+        string unknown = Write("roms\\Mystery.chd", new byte[64]);
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+
+        var games = GameScanner.Scan(library);
+        Assert.Equal(2, games.Count);
+        Assert.Same(GameSystems.Nes, games[0].System);
+        Assert.Equal("Some Game (USA)", games[0].Name);
+        Assert.Null(games[1].System);
+
+        library.Named[unknown] = GameSystems.Dreamcast.Id;
+        Assert.Same(GameSystems.Dreamcast, GameScanner.Scan(library).Single(g => g.Path == unknown).System);
+    }
+
+    [Fact]
+    public void A_disc_the_bytes_do_not_place_takes_the_console_its_folder_names()
+    {
+        string chd = Write("PlayStation 2\\Game.chd", new byte[64]);
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+        Assert.Same(GameSystems.PlayStation2, GameScanner.Scan(library).Single(g => g.Path == chd).System);
+    }
+
+    [Fact]
+    public void A_PlayStation_3_folder_is_one_game_named_from_its_PARAM_SFO()
+    {
+        Write("PS3\\BLUS30001\\PS3_GAME\\PARAM.SFO", ParamSfo("TITLE", "Some Game"));
+        Write("PS3\\BLUS30001\\PS3_GAME\\USRDIR\\EBOOT.BIN", new byte[16]);
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+
+        var game = Assert.Single(GameScanner.Scan(library));
+        Assert.Same(GameSystems.PlayStation3, game.System);
+        Assert.Equal("Some Game", game.Name);
+    }
+
+    /// <summary>A PARAM.SFO with one key: header, key table, data table.</summary>
+    static byte[] ParamSfo(string key, string value)
+    {
+        byte[] keyBytes = Encoding.ASCII.GetBytes(key + "\0");
+        byte[] valueBytes = Encoding.UTF8.GetBytes(value + "\0");
+        int keys = 20 + 16, values = keys + keyBytes.Length;
+        var data = new byte[values + valueBytes.Length];
+        "\0PSF"u8.ToArray().CopyTo(data, 0);
+        BitConverter.GetBytes(keys).CopyTo(data, 8);
+        BitConverter.GetBytes(values).CopyTo(data, 12);
+        BitConverter.GetBytes(1).CopyTo(data, 16);
+        BitConverter.GetBytes((ushort)0).CopyTo(data, 20);
+        BitConverter.GetBytes(valueBytes.Length).CopyTo(data, 24);
+        BitConverter.GetBytes(0).CopyTo(data, 32);
+        keyBytes.CopyTo(data, keys);
+        valueBytes.CopyTo(data, values);
+        return data;
+    }
+
+    [Fact]
+    public void A_folder_inside_one_already_searched_is_not_added_and_a_wider_one_takes_the_place_of_those_inside_it()
+    {
+        var library = new GameLibrary();
+        Assert.True(library.AddFolder(Path.Combine(folder, "a", "b")));
+        Assert.False(library.AddFolder(Path.Combine(folder, "a", "b", "c")));
+        Assert.True(library.AddFolder(Path.Combine(folder, "a")));
+        Assert.Equal([Path.Combine(folder, "a")], library.Folders);
+    }
+
+    [Fact]
+    public void The_library_file_keeps_what_the_person_said()
+    {
+        var library = new GameLibrary { Covers = true };
+        library.AddFolder(folder);
+        library.Named[Path.Combine(folder, "x.chd")] = "ps1";
+        string file = Path.Combine(folder, "library.json");
+        library.Save(file);
+
+        var read = GameLibrary.Load(file);
+        Assert.Equal(library.Folders, read.Folders);
+        Assert.True(read.Covers);
+        Assert.Equal("ps1", read.Named[Path.Combine(folder, "X.CHD")]);   // paths on Windows ignore case
+    }
+
+    [Fact]
+    public void A_cartridge_with_an_iNES_header_is_looked_up_without_it()
+    {
+        string withHeader = Write("h.nes", [.. "NES\u001a"u8.ToArray(), .. new byte[12], .. "123456789"u8.ToArray()]);
+        Assert.Equal(0xCBF43926u, GameNames.Checksums(withHeader)[0]);   // the CRC32 of "123456789"
+    }
+
+    [Fact]
+    public void The_names_list_built_into_the_engine_names_a_game_by_its_checksum() =>
+        Assert.Equal("Super Mario World (USA)", GameNames.Lookup(GameSystems.WithId("snes")!, 0xB19ED489));
+
+    [Fact]
+    public void Every_newer_console_has_an_emulator_Roda_knows() =>
+        Assert.All(GameSystems.All.Where(s => s.Ares is null), s => Assert.NotNull(Emulators.WithId(s.Emulator)));
+
+    [Fact]
+    public void Dolphin_starts_the_game_in_batch_mode_in_full_screen() =>
+        Assert.Equal(["-b", "-e", @"C:\g\Game.rvz", "-C", "Dolphin.Display.Fullscreen=True"], Emulators.WithId("dolphin")!.Arguments(@"C:\g\Game.rvz"));
+
+    [Fact]
+    public void A_PlayStation_3_folder_boots_its_EBOOT()
+    {
+        string game = Path.Combine(folder, "BLUS30001");
+        Directory.CreateDirectory(game);
+        Assert.Equal(["--no-gui", "--fullscreen", Path.Combine(game, "PS3_GAME", "USRDIR", "EBOOT.BIN")], Emulators.WithId("rpcs3")!.Arguments(game));
+    }
+
+    [Fact]
+    public void The_emulator_the_person_pointed_at_is_used_while_it_is_there()
+    {
+        string exe = Write("tools\\my-dolphin.exe", new byte[4]);
+        var library = new GameLibrary();
+        library.Emulators["dolphin"] = exe;
+        Assert.Equal(exe, Emulators.Find(Emulators.WithId("dolphin")!, library));
+    }
+
+    [Fact]
+    public void A_cover_is_read_from_the_consoles_libretro_thumbnails_repository() =>
+        Assert.Equal("https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Game_Boy/master/Named_Boxarts/Tetris%20%28World%29%20%28Rev%201%29.png",
+            GameCovers.Address(GameSystems.GameBoy, "Tetris (World) (Rev 1)")!.AbsoluteUri);
+
+    [Fact]
+    public void A_cover_name_replaces_the_characters_libretro_replaces() =>
+        Assert.Equal("Sonic _ Knuckles_ The Game", GameCovers.FileName("Sonic & Knuckles: The Game"));
+}

@@ -5,8 +5,14 @@ Latin for leisure: the time that is your own. Like every Roda Spoke, it has a re
 Apache 2.0.
 
 It starts games with [ares](https://ares-emu.net) (ISC), a multi-system emulator that runs as a program of its own.
-No code of ares is in here. Roda chose ares as its one engine for now, and set RetroArch aside (Roda's roadmap,
-section 3ao, questions 2800-2806).
+No code of ares is in here, and ares is not shipped: Roda fetches it from ares's own releases when the person says yes.
+Roda chose ares as its one engine for now, and set RetroArch aside (Roda's roadmap, section 3ao, questions 2800-2806).
+Games for newer consoles start in the emulator the person installed (2803A).
+
+It also finds the games for the Games room's library (`GameScanner`): it looks through the folders the person chose,
+works out each game's console from its file type, the marks inside a disc image or the folder's name, and names it from
+a list of 86,259 games made from [libretro-database](https://github.com/libretro/libretro-database) (CC BY-SA 4.0, see
+`THIRD-PARTY-NOTICES.md`; `tools/Make-GameNames.ps1` makes it again). Box covers are fetched on a yes, never shipped.
 
 - `Otium.Engine` is a .NET 10 library (`net10.0-windows`, 64-bit Windows 10 and 11).
 - `otium.exe` (`Otium.Cli`) starts a game from the command line, the way the Games room will. It is for trying the
