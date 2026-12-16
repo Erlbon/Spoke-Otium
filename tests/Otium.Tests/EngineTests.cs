@@ -207,6 +207,17 @@ public class SetupTests
     }
 
     [Fact]
+    public void Guide_or_select_and_start_together_leaves_a_game()
+    {
+        var actions = new PadActions();
+        actions.Reset(new PadState(0, 0, 0), 0);
+        Assert.Equal([PadAction.Leave], actions.Update(new PadState(1 << PadState.Guide, 0, 0), 16));
+        Assert.Empty(actions.Update(new PadState(1 << PadState.Select, 0, 0), 32));
+        Assert.Equal([PadAction.Leave],
+            actions.Update(new PadState(1 << PadState.Select | 1 << PadState.Start | 1 << PadState.SelectAndStart, 0, 0), 48));
+    }
+
+    [Fact]
     public void A_saves_folder_ends_with_a_forward_slash()
     {
         var file = new AresSettingsFile();

@@ -78,7 +78,7 @@ public sealed record AresSetup
                 foreach (string input in AresKeyboardLayout.PadInputs)
                     file.Set(AresKeyboardLayout.PadSetting(input, player), $";{pad.GetValueOrDefault(input, "")};");
             }
-            // Which pad button leaves a game is not decided yet (16 Dec 2026): Escape only, for now.
+            // The pad leaves through Roda, not here (3332A): an ares hotkey cannot ask for Select and Start held together.
             file.Set("Hotkey/QuitEmulator", AresKeys.Binding(Keys.QuitKey) + ";;");
         }
         if (SavesFolder is not null) file.Set("Paths/Saves", AresPath(SavesFolder, folder: true));

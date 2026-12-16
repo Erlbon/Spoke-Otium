@@ -14,12 +14,16 @@ public sealed record ConnectedPad(string Guid, int Slot, string Name, string? Ma
 }
 
 /// <summary>What a pad asks the library to do.</summary>
-public enum PadAction { Up, Down, Left, Right, Accept, Back }
+public enum PadAction { Up, Down, Left, Right, Accept, Back, Leave }
 
 /// <summary>One reading of the pads together: the buttons held (SDL's numbers as bits) and the left stick.</summary>
 public readonly record struct PadState(int Buttons, short LeftX, short LeftY)
 {
-    public const int South = 0, East = 1, DpadUp = 11, DpadDown = 12, DpadLeft = 13, DpadRight = 14;   // SDL_GamepadButton
+    public const int South = 0, East = 1, Select = 4, Guide = 5, Start = 6, DpadUp = 11, DpadDown = 12, DpadLeft = 13,
+        DpadRight = 14;   // SDL_GamepadButton
+
+    /// <summary>Not an SDL button: one pad holding Select and Start together, the other way to leave a game (3332A).</summary>
+    public const int SelectAndStart = 15;
 
     public bool Held(int button) => (Buttons & (1 << button)) != 0;
 }
@@ -54,6 +58,7 @@ public sealed class PadActions
         _held = state.Buttons;
         if ((pressed & (1 << PadState.South)) != 0) actions.Add(PadAction.Accept);
         if ((pressed & (1 << PadState.East)) != 0) actions.Add(PadAction.Back);
+        if ((pressed & (1 << PadState.Guide | 1 << PadState.SelectAndStart)) != 0) actions.Add(PadAction.Leave);
 
         PadAction? direction = DirectionOf(state);
         if (direction != _direction)
@@ -193,8 +198,12 @@ public sealed class PadReader : IDisposable
         short x = 0, y = 0;
         foreach (IntPtr g in open.Values)
         {
+            int own = 0;
             for (int b = 0; b <= PadState.DpadRight; b++)
-                if (Sdl.GetGamepadButton(g, b)) buttons |= 1 << b;
+                if (Sdl.GetGamepadButton(g, b)) own |= 1 << b;
+            const int both = 1 << PadState.Select | 1 << PadState.Start;
+            if ((own & both) == both) own |= 1 << PadState.SelectAndStart;
+            buttons |= own;
             short gx = Sdl.GetGamepadAxis(g, 0), gy = Sdl.GetGamepadAxis(g, 1);
             if (Math.Abs((int)gx) > Math.Abs((int)x)) x = gx;
             if (Math.Abs((int)gy) > Math.Abs((int)y)) y = gy;
