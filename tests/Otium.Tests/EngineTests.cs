@@ -153,6 +153,59 @@ public class SetupTests
         Assert.Equal("0x1/0/57;;", file.Get("VirtualPad1/Pad.Up"));
     }
 
+    const string XboxLike = "030000005e0400008e02000000007200,XInput Controller,a:b0,b:b1,back:b6,dpdown:h0.4,dpleft:h0.8,"
+        + "dpright:h0.2,dpup:h0.1,leftshoulder:b4,leftstick:b8,lefttrigger:a2,leftx:a0,lefty:a1,rightshoulder:b5,"
+        + "rightstick:b9,righttrigger:a5~,rightx:a3,righty:a4~,start:b7,x:b2,y:b3,platform:Windows,";
+
+    [Fact]
+    public void A_pads_buttons_hats_and_axes_become_ares_bindings()
+    {
+        var b = AresPadBindings.For(new ConnectedPad("030000005e0400008e02000000007200", 0, "Pad", XboxLike));
+        const string Pad = "030000005e0400008e02000000007200/0";
+        Assert.Equal($"{Pad}/3/0", b["A (South)"]);
+        Assert.Equal($"{Pad}/3/7", b["Start"]);
+        Assert.Equal($"{Pad}/1/1/Lo", b["Pad Up"]);      // hat 0's up-down input, its low side
+        Assert.Equal($"{Pad}/1/0/Hi", b["Pad Right"]);
+        Assert.Equal($"{Pad}/0/1/Lo", b["L-Up"]);
+        Assert.Equal($"{Pad}/0/2/Hi", b["L-Trigger"]);
+        Assert.Equal($"{Pad}/0/5/Lo", b["R-Trigger"]);   // "~": the axis runs the other way
+        Assert.Equal($"{Pad}/0/4/Hi", b["R-Up"]);
+    }
+
+    [Fact]
+    public void A_pad_with_no_mapping_gets_no_bindings() =>
+        Assert.Empty(AresPadBindings.For(new ConnectedPad("0300000012340000abcd000000000000", 0, "Odd stick", null)));
+
+    [Fact]
+    public void The_first_pad_sits_beside_the_keys_and_the_second_is_player_two()
+    {
+        var file = new AresSettingsFile();
+        new AresSetup
+        {
+            Pads =
+            [
+                new ConnectedPad("030000005e0400008e02000000007200", 0, "Pad", XboxLike),
+                new ConnectedPad("030000005e0400008e02000000007200", 1, "Pad", XboxLike),
+            ],
+        }.ApplyTo(file);
+        Assert.Equal("0x1/0/86;030000005e0400008e02000000007200/0/1/1/Lo;", file.Get("VirtualPad1/Pad.Up"));
+        Assert.Equal(";030000005e0400008e02000000007200/1/3/0;", file.Get(AresKeyboardLayout.PadSetting("A (South)", 2)));
+        Assert.Equal(";;", file.Get(AresKeyboardLayout.PadSetting("A (South)", 3)));
+    }
+
+    [Fact]
+    public void A_pad_press_acts_once_and_a_held_direction_repeats()
+    {
+        var actions = new PadActions();
+        actions.Reset(new PadState(1 << PadState.South, 0, 0), 0);    // A held when reading starts
+        Assert.Empty(actions.Update(new PadState(1 << PadState.South, 0, 0), 16));
+        Assert.Empty(actions.Update(new PadState(0, 0, 0), 32));
+        Assert.Equal([PadAction.Accept], actions.Update(new PadState(1 << PadState.South, 0, 0), 48));
+        Assert.Equal([PadAction.Right], actions.Update(new PadState(0, 30000, 0), 100));
+        Assert.Empty(actions.Update(new PadState(0, 30000, 0), 300));
+        Assert.Equal([PadAction.Right], actions.Update(new PadState(0, 30000, 0), 100 + PadActions.RepeatDelayMs));
+    }
+
     [Fact]
     public void A_saves_folder_ends_with_a_forward_slash()
     {
