@@ -21,9 +21,18 @@ public sealed record AresKeyboardLayout(IReadOnlyDictionary<string, string> Pad,
         },
         "Escape");
 
-    /// <summary>ares's settings path for one of the pad's inputs: "Pad Up" is "VirtualPad1/Pad.Up".</summary>
-    public static string PadSetting(string input) =>
-        "VirtualPad1/" + input.Replace(" ", ".").Replace("(", ".").Replace(")", "");
+    /// <summary>Every input of ares's virtual gamepad, in its order (ares v148, desktop-ui/input/input.cpp).</summary>
+    public static IReadOnlyList<string> PadInputs { get; } =
+    [
+        "Pad Up", "Pad Down", "Pad Left", "Pad Right", "Select", "Start",
+        "A (South)", "B (East)", "X (West)", "Y (North)", "L-Bumper", "R-Bumper", "L-Trigger", "R-Trigger",
+        "L-Stick (Click)", "R-Stick (Click)", "L-Up", "L-Down", "L-Left", "L-Right", "R-Up", "R-Down", "R-Left", "R-Right",
+        "Rumble",
+    ];
+
+    /// <summary>ares's settings path for one of a player's pad inputs: "Pad Up" of player 1 is "VirtualPad1/Pad.Up".</summary>
+    public static string PadSetting(string input, int player = 1) =>
+        $"VirtualPad{player}/" + input.Replace(" ", ".").Replace("(", ".").Replace(")", "");
 }
 
 /// <summary>What Roda sets in ares's settings file before each start. Everything else stays as ares or the person left it.</summary>
@@ -31,6 +40,12 @@ public sealed record AresSetup
 {
     /// <summary>The keys. Null leaves the bindings in the file as they are.</summary>
     public AresKeyboardLayout? Keys { get; init; } = AresKeyboardLayout.Default;
+
+    /// <summary>
+    /// The pads on the PC (3330A). The first is player 1, beside the keys; the next ones players 2 to 5 (ares has five
+    /// virtual gamepads). Ignored when <see cref="Keys"/> is null, so bindings the person made stay.
+    /// </summary>
+    public IReadOnlyList<ConnectedPad> Pads { get; init; } = [];
 
     /// <summary>Where saves go (2770A: the Roda folder). Null leaves ares's own place.</summary>
     public string? SavesFolder { get; init; }
@@ -50,8 +65,20 @@ public sealed record AresSetup
     {
         if (Keys is not null)
         {
-            foreach (var (input, key) in Keys.Pad)
-                file.Set(AresKeyboardLayout.PadSetting(input), AresKeys.Binding(key) + ";;");
+            var bound = Pads.Select(AresPadBindings.For).Where(b => b.Count > 0).Take(5).ToList();
+            var player1 = bound.Count > 0 ? bound[0] : new Dictionary<string, string>();
+            foreach (string input in AresKeyboardLayout.PadInputs)
+            {
+                string key = Keys.Pad.TryGetValue(input, out string? k) ? AresKeys.Binding(k) : "";
+                file.Set(AresKeyboardLayout.PadSetting(input, 1), $"{key};{player1.GetValueOrDefault(input, "")};");
+            }
+            for (int player = 2; player <= 5; player++)
+            {
+                var pad = player <= bound.Count ? bound[player - 1] : new Dictionary<string, string>();
+                foreach (string input in AresKeyboardLayout.PadInputs)
+                    file.Set(AresKeyboardLayout.PadSetting(input, player), $";{pad.GetValueOrDefault(input, "")};");
+            }
+            // Which pad button leaves a game is not decided yet (16 Dec 2026): Escape only, for now.
             file.Set("Hotkey/QuitEmulator", AresKeys.Binding(Keys.QuitKey) + ";;");
         }
         if (SavesFolder is not null) file.Set("Paths/Saves", AresPath(SavesFolder, folder: true));

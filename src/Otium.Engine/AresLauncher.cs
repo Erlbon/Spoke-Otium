@@ -21,6 +21,9 @@ public sealed record AresStart(string AresExe, string Game, string SettingsFile)
     /// <summary>The keys. Null leaves the bindings in the settings file as they are.</summary>
     public AresKeyboardLayout? Keys { get; init; } = AresKeyboardLayout.Default;
 
+    /// <summary>The pads on the PC, bound beside the keys (3330A); see <see cref="AresSetup.Pads"/>.</summary>
+    public IReadOnlyList<ConnectedPad> Pads { get; init; } = [];
+
     /// <summary>Whether the PC has a sound device. Null: Windows is asked.</summary>
     public bool? HasSound { get; init; }
 
@@ -100,6 +103,7 @@ public static class AresLauncher
         new AresSetup
         {
             Keys = start.Keys,
+            Pads = start.Pads,
             SavesFolder = start.SavesFolder,
             SystemFiles = systemFiles,
             HasSound = start.HasSound ?? WindowsHasSound(),
