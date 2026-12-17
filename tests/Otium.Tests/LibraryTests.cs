@@ -194,7 +194,58 @@ public class LibraryTests : IDisposable
 
     [Fact]
     public void Every_newer_console_has_an_emulator_Roda_knows() =>
-        Assert.All(GameSystems.All.Where(s => s.Ares is null), s => Assert.NotNull(Emulators.WithId(s.Emulator)));
+        Assert.All(GameSystems.All.Where(s => s.Ares is null && s != GameSystems.ScummVm), s => Assert.NotNull(Emulators.WithId(s.Emulator)));
+
+    /// <summary>What ScummVM 2026.4.0's detectGames prints ("%-30s %-58s %s" under a heading), with a description
+    /// longer than its column and a path with spaces.</summary>
+    const string DetectOutput =
+        "GameID                         Description                                                Full Path\r\n" +
+        "------------------------------ ---------------------------------------------------------- ---------------------------------------------------------\r\n" +
+        "scumm:monkey                   The Secret of Monkey Island (CD/DOS/English)               D:\\Games\\Monkey Island\\\r\n" +
+        "sky:sky                        Beneath a Steel Sky (Floppy/DOS/English) with a description too long for its column C:\\Old games\\BASS\r\n";
+
+    [Fact]
+    public void ScummVMs_detection_names_each_game_its_id_and_its_folder()
+    {
+        var games = ScummVm.ParseDetect(DetectOutput);
+        Assert.Equal(
+            [
+                new ScummVmGame("scumm:monkey", "The Secret of Monkey Island (CD/DOS/English)", @"D:\Games\Monkey Island"),
+                new ScummVmGame("sky:sky", "Beneath a Steel Sky (Floppy/DOS/English) with a description too long for its column", @"C:\Old games\BASS"),
+            ], games);
+        Assert.Empty(ScummVm.ParseDetect("WARNING: ScummVM could not find any game in D:\\Empty\n"));
+    }
+
+    [Fact]
+    public void A_folder_ScummVM_names_is_one_game_and_its_files_are_not_games_of_their_own()
+    {
+        string monkey = Path.GetDirectoryName(Write("DOS\\Monkey\\MONKEY.000", new byte[16]))!;
+        Write("DOS\\Monkey\\CDDA.bin", new byte[2352]);
+        Write("roms\\Some Game (USA).nes", At(64, (0, "NES\u001a"u8.ToArray())));
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+        string? askedAbout = null;
+
+        var games = GameScanner.Scan(library, default, f =>
+        {
+            askedAbout = f;
+            return [new ScummVmGame("scumm:monkey", "The Secret of Monkey Island", monkey + "\\")];
+        });
+
+        Assert.Equal(library.Folders[0], askedAbout);
+        Assert.Equal(2, games.Count);
+        Assert.Same(GameSystems.Nes, games[0].System);
+        var game = games[1];
+        Assert.Same(GameSystems.ScummVm, game.System);
+        Assert.Equal(monkey, game.Path);
+        Assert.Equal("The Secret of Monkey Island", game.Name);
+        Assert.Equal("scumm:monkey", game.ScummVm!.GameId);
+    }
+
+    [Fact]
+    public void ScummVM_starts_the_game_by_its_id_in_its_folder_with_its_saves_and_settings_in_the_Games_folder() =>
+        Assert.Equal(["--config=G:\\Games\\ScummVM\\scummvm.ini", "--fullscreen", "--savepath=G:\\Games\\Saves\\ScummVM", "--path=D:\\Games\\Monkey Island", "scumm:monkey"],
+            ScummVm.Arguments(new ScummVmGame("scumm:monkey", "The Secret of Monkey Island", @"D:\Games\Monkey Island"), @"G:\Games\Saves\ScummVM", @"G:\Games\ScummVM\scummvm.ini"));
 
     [Fact]
     public void Dolphin_starts_the_game_in_batch_mode_in_full_screen() =>

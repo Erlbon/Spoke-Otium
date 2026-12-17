@@ -18,15 +18,22 @@ public static class GameScanner
     /// <summary>File types that may be a game whose console only the bytes, or the person, can say.</summary>
     static readonly HashSet<string> DiscTypes = new(StringComparer.OrdinalIgnoreCase) { "iso", "bin", "img", "cue", "chd", "rvz", "wia", "gcz", "cso", "zso" };
 
-    /// <summary>Every game in the library's folders, sorted by console and name. Updates <see cref="GameLibrary.Known"/>.</summary>
-    public static IReadOnlyList<GameEntry> Scan(GameLibrary library, CancellationToken cancellation = default)
+    /// <summary>
+    /// Every game in the library's folders, sorted by console and name. Updates <see cref="GameLibrary.Known"/>.
+    /// <paramref name="scummVm"/>, when ScummVM is on the PC, names the ScummVM games in a folder and the folders below
+    /// it (<see cref="ScummVm.Detect"/>); their folders are then games, not places to look for files (3340A).
+    /// </summary>
+    public static IReadOnlyList<GameEntry> Scan(GameLibrary library, CancellationToken cancellation = default,
+        Func<string, IReadOnlyList<ScummVmGame>>? scummVm = null)
     {
         var found = new List<GameEntry>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string folder in library.Folders)
         {
             if (!Directory.Exists(folder)) continue;
-            Walk(folder, library, found, seen, cancellation);
+            var scummVmGames = (scummVm?.Invoke(folder) ?? [])
+                .ToLookup(g => Path.TrimEndingDirectorySeparator(g.Folder), StringComparer.OrdinalIgnoreCase);
+            Walk(folder, library, found, seen, scummVmGames, cancellation);
         }
         // what was learnt about files that are gone is forgotten
         foreach (string gone in library.Known.Keys.Where(k => !seen.Contains(k)).ToList()) library.Known.Remove(gone);
@@ -40,14 +47,24 @@ public static class GameScanner
         return int.MaxValue;
     }
 
-    static void Walk(string folder, GameLibrary library, List<GameEntry> found, HashSet<string> seen, CancellationToken cancellation)
+    static void Walk(string folder, GameLibrary library, List<GameEntry> found, HashSet<string> seen,
+        ILookup<string, ScummVmGame> scummVmGames, CancellationToken cancellation)
     {
         var pending = new Stack<string>();
         pending.Push(folder);
         while (pending.Count > 0)
         {
             cancellation.ThrowIfCancellationRequested();
-            string current = pending.Pop();
+            string current = Path.TrimEndingDirectorySeparator(pending.Pop());
+
+            if (scummVmGames.Contains(current))
+            {
+                seen.Add(current);
+                long size = FolderSize(current);
+                foreach (var game in scummVmGames[current])
+                    found.Add(WithLastPlayed(new GameEntry(current, GameSystems.ScummVm, game.Name, size, null) { ScummVm = game }, library));
+                continue;
+            }
 
             if (FolderGame(current) is { } folderGame)
             {
@@ -201,11 +218,14 @@ public static class GameScanner
         else if (File.Exists(ps4) && File.Exists(Path.Combine(folder, "eboot.bin"))) { system = GameSystems.PlayStation4; sfo = ps4; }
         else return null;
         string name = ParamSfoTitle(sfo) ?? Path.GetFileName(folder);
-        long size = 0;
-        try { size = new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        return new GameEntry(folder, system, name, size, null);
+        return new GameEntry(folder, system, name, FolderSize(folder), null);
+    }
+
+    static long FolderSize(string folder)
+    {
+        try { return new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); }
+        catch (IOException) { return 0; }
+        catch (UnauthorizedAccessException) { return 0; }
     }
 
     /// <summary>The TITLE in a PARAM.SFO: a small table of keys and values, "\0PSF" at its start.</summary>
