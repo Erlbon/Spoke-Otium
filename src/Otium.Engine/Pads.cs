@@ -92,7 +92,8 @@ public sealed class PadActions
 /// </summary>
 public sealed class PadReader : IDisposable
 {
-    const int TickMs = 16, ListEveryTicks = 60;
+    // With no pad open there is nothing to read fast: only look for a pad being plugged in.
+    const int TickMs = 16, ListEveryMs = 1000, NoPadTickMs = 250;
 
     readonly Thread _thread;
     volatile bool _stop, _reset;
@@ -124,13 +125,18 @@ public sealed class PadReader : IDisposable
         bool started = false;
         try
         {
-            for (int tick = 0; !_stop; tick++)
+            long nextList = 0;
+            while (!_stop)
             {
                 Sdl.PumpEvents();
                 Sdl.UpdateGamepads();
-                if (tick % ListEveryTicks == 0) _connected = List(open);
-                PadState state = Read(open);
                 long now = Environment.TickCount64;
+                if (now >= nextList)
+                {
+                    _connected = List(open);
+                    nextList = now + (open.Count > 0 ? ListEveryMs : NoPadTickMs);
+                }
+                PadState state = Read(open);
                 if (!started || _reset)
                 {
                     actions.Reset(state, now);
@@ -138,7 +144,7 @@ public sealed class PadReader : IDisposable
                     _reset = false;
                 }
                 else foreach (PadAction a in actions.Update(state, now)) Acted?.Invoke(a);
-                Thread.Sleep(TickMs);
+                Thread.Sleep(open.Count > 0 ? TickMs : NoPadTickMs);
             }
         }
         finally

@@ -109,6 +109,9 @@ public static class AresConsoles
         return All.FirstOrDefault(c => c.Extensions.Contains(extension));
     }
 
+    /// <summary>A bigger file is not hashed: it is no system file, and reading it would take minutes.</summary>
+    const long LargestSystemFile = 8 << 20;
+
     /// <summary>
     /// Finds which console's system file a file is, by its SHA-256 (2804A: checked by checksum). Null when it is no
     /// file ares names a checksum for.
@@ -116,7 +119,14 @@ public static class AresConsoles
     public static FoundSystemFile? IdentifySystemFile(string path)
     {
         string sha256;
-        using (var stream = File.OpenRead(path)) sha256 = Convert.ToHexStringLower(SHA256.HashData(stream));
+        try
+        {
+            using var stream = File.OpenRead(path);
+            if (stream.Length > LargestSystemFile) return null;
+            sha256 = Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
         foreach (var console in All)
             foreach (var file in console.SystemFiles)
                 if (file.Sha256 == sha256) return new FoundSystemFile(console, file, path);

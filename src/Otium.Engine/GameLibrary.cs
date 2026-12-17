@@ -97,5 +97,5 @@ public sealed class GameLibrary
 
     static bool IsInside(string path, string folder) =>
         string.Equals(path, folder, StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith(folder + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        || path.StartsWith(System.IO.Path.EndsInDirectorySeparator(folder) ? folder : folder + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 }

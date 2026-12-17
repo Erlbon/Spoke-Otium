@@ -87,6 +87,19 @@ public sealed class AresSettingsFile
         node.Value = value;
     }
 
+    /// <summary>Takes the node at a path out, so ares uses its own default again. Nothing happens when it is not there.</summary>
+    public void Remove(string path)
+    {
+        var parts = Split(path);
+        var parent = root;
+        foreach (var part in parts[..^1])
+        {
+            parent = parent.Child(part);
+            if (parent is null) return;
+        }
+        parent.Children.RemoveAll(c => c.Name == parts[^1]);
+    }
+
     /// <summary>The file's text, as ares writes it.</summary>
     public override string ToString()
     {

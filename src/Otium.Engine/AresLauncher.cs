@@ -115,10 +115,24 @@ public static class AresLauncher
 
         // ares does not fall back by itself when its video driver fails (the trial: OpenGL 3.2 with no graphics card).
         if (settings.Get("Video/Driver") == FallbackVideoDriver) return first.Result;
+        string? chosen = settings.Get("Video/Driver");
         settings.Set("Video/Driver", FallbackVideoDriver);
         settings.Save(start.SettingsFile);
-        var second = await TryStartAsync(start, console, cancellation);
-        return second.Result;
+        Attempt? second = null;
+        try
+        {
+            second = await TryStartAsync(start, console, cancellation);
+            return second.Result;
+        }
+        finally
+        {
+            // a retry that did not start the game must not change the driver for every game after it
+            if (second?.Session is null)
+            {
+                if (chosen is null) settings.Remove("Video/Driver"); else settings.Set("Video/Driver", chosen);
+                settings.Save(start.SettingsFile);
+            }
+        }
     }
 
     sealed record Attempt(AresSession? Session, bool Crashed, AresStartResult Result);
@@ -144,18 +158,28 @@ public static class AresLauncher
 
         var watch = Stopwatch.StartNew();
         IntPtr window = IntPtr.Zero;
-        while (!process.HasExited && watch.Elapsed < start.WindowWait)
+        try
         {
-            process.Refresh();
-            window = process.MainWindowHandle;
-            if (window != IntPtr.Zero) break;
-            await Task.Delay(100, cancellation);
+            while (!process.HasExited && watch.Elapsed < start.WindowWait)
+            {
+                process.Refresh();
+                window = process.MainWindowHandle;
+                if (window != IntPtr.Zero) break;
+                await Task.Delay(100, cancellation);
+            }
+            if (window != IntPtr.Zero)
+            {
+                // Ending at once after the window shows is a failed start too.
+                try { await process.WaitForExitAsync(cancellation).WaitAsync(start.StartGrace, cancellation); }
+                catch (TimeoutException) { }
+            }
         }
-        if (window != IntPtr.Zero)
+        catch (OperationCanceledException)
         {
-            // Ending at once after the window shows is a failed start too.
-            try { await process.WaitForExitAsync(cancellation).WaitAsync(start.StartGrace, cancellation); }
-            catch (TimeoutException) { }
+            // no session exists yet to close the game
+            if (!process.HasExited) process.Kill();
+            process.Dispose();
+            throw;
         }
 
         if (process.HasExited)

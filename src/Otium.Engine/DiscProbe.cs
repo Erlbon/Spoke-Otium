@@ -52,12 +52,10 @@ public static class DiscProbe
         foreach (string raw in File.ReadLines(cuePath))
         {
             string line = raw.Trim();
-            if (file is null && line.StartsWith("FILE ", StringComparison.OrdinalIgnoreCase))
+            if (file is null && CueSheet.FileName(line) is { } name)
             {
-                int first = line.IndexOf('"'), last = line.LastIndexOf('"');
-                file = first >= 0 && last > first ? line[(first + 1)..last] : line.Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1);
+                file = CueSheet.Resolve(cuePath, name);
                 if (file is null) return null;
-                file = Path.Combine(Path.GetDirectoryName(cuePath) ?? "", file);
             }
             else if (file is not null && line.StartsWith("TRACK ", StringComparison.OrdinalIgnoreCase))
             {
@@ -154,7 +152,7 @@ public static class DiscProbe
             while (at < data.Length)
             {
                 int length = data[at];
-                if (length == 0 || at + length > data.Length) break;
+                if (length < 34 || at + length > data.Length) break;
                 int nameLength = data[at + 32];
                 if (nameLength > 0 && at + 33 + nameLength <= data.Length)
                 {

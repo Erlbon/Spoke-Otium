@@ -137,12 +137,63 @@ public class SetupTests
     }
 
     [Fact]
-    public void With_sound_the_sound_settings_are_left_alone()
+    public void With_sound_back_what_Roda_wrote_for_no_sound_is_taken_out_and_the_persons_own_choice_stays()
     {
         var file = new AresSettingsFile();
+        new AresSetup { HasSound = false }.ApplyTo(file);
         new AresSetup().ApplyTo(file);
         Assert.Null(file.Get("Audio/Driver"));
         Assert.Null(file.Get("Video/Blocking"));
+
+        var own = AresSettingsFile.Parse("Audio\n  Driver: WASAPI\nVideo\n  Blocking: false\n");
+        new AresSetup().ApplyTo(own);
+        Assert.Equal("WASAPI", own.Get("Audio/Driver"));
+        Assert.Equal("false", own.Get("Video/Blocking"));
+    }
+
+    static readonly string AresStandIn = Path.Combine(Environment.SystemDirectory, "findstr.exe");
+
+    /// <summary>findstr.exe stands in for ares: given ares's options it ends at once with exit code 2 and no "error:" line, as a crash does.</summary>
+    async Task<AresStartResult> StartWithCrashingAres(string settingsText, string folder)
+    {
+        string game = Path.Combine(folder, "Game.nes");
+        File.WriteAllBytes(game, "NES\u001a"u8.ToArray());
+        string settings = Path.Combine(folder, "settings.bml");
+        File.WriteAllText(settings, settingsText);
+        return await AresLauncher.StartAsync(new AresStart(AresStandIn, game, settings) { HasSound = true });
+    }
+
+    [Fact]
+    public async Task A_failed_retry_with_Direct3D_puts_the_video_driver_back()
+    {
+        string folder = Directory.CreateTempSubdirectory("otium-test-").FullName;
+        try
+        {
+            var result = await StartWithCrashingAres("Video\n  Driver: OpenGL 3.2\n", folder);
+            Assert.False(result.Started);
+            Assert.Equal("OpenGL 3.2", AresSettingsFile.Load(Path.Combine(folder, "settings.bml")).Get("Video/Driver"));
+
+            await StartWithCrashingAres("", folder);
+            Assert.Null(AresSettingsFile.Load(Path.Combine(folder, "settings.bml")).Get("Video/Driver"));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public void A_system_file_that_is_huge_or_locked_is_not_a_system_file()
+    {
+        string folder = Directory.CreateTempSubdirectory("otium-test-").FullName;
+        try
+        {
+            string big = Path.Combine(folder, "big.bin");
+            using (var stream = File.Create(big)) stream.SetLength(9 << 20);
+            Assert.Null(AresConsoles.IdentifySystemFile(big));
+
+            string locked = Path.Combine(folder, "locked.bin");
+            using var hold = new FileStream(locked, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+            Assert.Null(AresConsoles.IdentifySystemFile(locked));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
     }
 
     [Fact]
