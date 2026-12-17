@@ -62,12 +62,16 @@ public static class GameSystems
     public static readonly GameSystem Xbox = WithEmulator("xbox", "Xbox", "Microsoft - Xbox", "xemu", "xiso");
     public static readonly GameSystem Xbox360 = WithEmulator("x360", "Xbox 360", "Microsoft - Xbox 360", "xenia", "xex");
 
-    /// <summary>Every console, in shelf order: ares's first, then the newer ones.</summary>
+    /// <summary>The games ScummVM starts (3340A): folders its own detection names, not files of a console. Never offered
+    /// as the console of a file: only ScummVM's detection puts a game here.</summary>
+    public static readonly GameSystem ScummVm = new("scummvm", "ScummVM", null, []);
+
+    /// <summary>Every console, in shelf order: ares's first, then the newer ones, then ScummVM's games.</summary>
     public static IReadOnlyList<GameSystem> All { get; } =
     [
         Nes, Snes, N64, GameBoy, GameBoyColor, GameBoyAdvance, Sg1000, MasterSystem, GameGear, MegaDrive, Mega32X, MegaCD,
         Saturn, PlayStation, PCEngine, NeoGeoPocket, NeoGeoPocketColor, WonderSwan, WonderSwanColor, Atari2600, ColecoVision,
-        NintendoDS, Nintendo3DS, GameCube, Wii, WiiU, PlayStation2, Psp, PlayStation3, PlayStation4, Dreamcast, Xbox, Xbox360,
+        NintendoDS, Nintendo3DS, GameCube, Wii, WiiU, PlayStation2, Psp, PlayStation3, PlayStation4, Dreamcast, Xbox, Xbox360, ScummVm,
     ];
 
     /// <summary>A console by its id, or null.</summary>

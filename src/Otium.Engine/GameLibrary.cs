@@ -16,6 +16,9 @@ public sealed record GameEntry(string Path, GameSystem? System, string Name, lon
 
     /// <summary>True when the name came from the checksum list, not the file name.</summary>
     public bool NamedFromList { get; init; }
+
+    /// <summary>The game as ScummVM's detection named it, for a game ScummVM starts (3340A); null for any other.</summary>
+    public ScummVmGame? ScummVm { get; init; }
 }
 
 /// <summary>
