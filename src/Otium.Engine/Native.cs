@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace Otium.Engine;
 
@@ -27,9 +26,6 @@ static class Native
     [DllImport("user32.dll", EntryPoint = "PostMessageW")]
     public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern int GetClassName(IntPtr window, StringBuilder name, int size);
-
     [DllImport("winmm.dll")]
     public static extern uint waveOutGetNumDevs();
 
@@ -44,13 +40,6 @@ static class Native
             return true;
         }, IntPtr.Zero);
         return windows;
-    }
-
-    public static string ClassName(IntPtr window)
-    {
-        var name = new StringBuilder(256);
-        GetClassName(window, name, name.Capacity);
-        return name.ToString();
     }
 
     public static uint ProcessOf(IntPtr window)

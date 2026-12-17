@@ -93,7 +93,10 @@ static class Program
                 case "--system-file": systemFiles.Add(Next()); break;
                 case "--no-sound": sound = false; break;
                 case "--keep-keys": keepKeys = true; break;
-                case "--close-after": closeAfter = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
+                case "--close-after":
+                    closeAfter = double.TryParse(Next(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value) && value > 0
+                        ? value : throw new ArgumentException("--close-after needs a number of seconds above 0.");
+                    break;
                 default: throw new ArgumentException($"Not an option: {args[i]}");
             }
         }
