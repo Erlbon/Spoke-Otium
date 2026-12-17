@@ -9,7 +9,7 @@ namespace Otium.Engine;
 /// <param name="Folder">The folder its files are in.</param>
 public sealed record ScummVmGame(string GameId, string Name, string Folder);
 
-/// <summary>How ScummVM plays a game's MIDI music (Roda's 3370A-3372A).</summary>
+/// <summary>How ScummVM plays a game's MIDI music (Roda's 3380A-3382A).</summary>
 /// <param name="FluidSynth">True: General MIDI music goes through the FluidSynth built into ScummVM. False: ScummVM's own
 /// choice, which on Windows is Windows' own synth.</param>
 /// <param name="SoundFont">A SoundFont file of the person's own for FluidSynth; null for the one inside ScummVM.</param>
