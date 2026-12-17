@@ -29,7 +29,7 @@ the program that starts it (found in a trial of ares v148 on 12 Dec 2026):
 | Finds the console from the file | ares refuses a `.gb` file without being told the console. `.gb` and `.bin` are told apart by their first bytes. A CD (`.cue`, `.chd`) is not named yet |
 | Says when a console's own system file is missing, before ares starts | Roda's 2804A. A system file the person points at is found by its checksum |
 | Writes ares's settings file | Keys (nothing is bound in ares from the start), Escape to leave the game, the saves folder, the system files. ares keeps its own defaults for the rest |
-| Starts ares in kiosk mode and full screen, with the console named | No menus, no file dialog, nothing of ares's own look |
+| Starts ares in kiosk mode in a window (never full screen, Roda's 3706A), with the console named | No menus, no file dialog, nothing of ares's own look |
 | Tries again with Direct3D when ares's video driver fails | ares crashed with its own choice (OpenGL 3.2) on a PC with no graphics card, and does not fall back by itself |
 | Gives ares the keyboard | ares does not take it when another program starts it |
 | Holds the speed on a PC without sound | ares waits on the sound to keep a game at the console's speed. Without a sound device the NES test ran close to four times too fast; waiting on the screen instead held it at 62 pictures a second |

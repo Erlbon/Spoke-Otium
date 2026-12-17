@@ -39,8 +39,9 @@ public sealed class AresSession
     public IReadOnlyList<string> Output { get { lock (output) return [.. output]; } }
 
     /// <summary>
-    /// ares's visible windows. In kiosk mode they are two: the picture, full screen, and ares's ordinary window with a
-    /// title, hidden behind it. Roda keeps both out of its window list; only the picture is the game.
+    /// ares's visible windows. When ares was started full screen in kiosk mode they were two: the picture, and ares's
+    /// ordinary window with a title, hidden behind it. Roda now starts it windowed (3706A), and how many windows it shows
+    /// then has not been looked at. Roda keeps them out of its window list; the game is ares's picture.
     /// </summary>
     public IReadOnlyList<IntPtr> Windows => process.HasExited ? [] : Native.VisibleWindows(process.Id);
 

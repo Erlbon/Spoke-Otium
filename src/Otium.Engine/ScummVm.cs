@@ -71,10 +71,10 @@ public static class ScummVm
         return ParseDetect(output.Result);
     }
 
-    /// <summary>The command line that starts one game at once in full screen, with its saves in
-    /// <paramref name="saves"/>.</summary>
+    /// <summary>The command line that starts one game at once in a window (ScummVM's --no-fullscreen forces it, Roda's
+    /// 3706A), with its saves in <paramref name="saves"/>.</summary>
     public static IReadOnlyList<string> Arguments(ScummVmGame game, string saves, string config) =>
-        ["--config=" + config, "--fullscreen", "--savepath=" + saves, "--path=" + game.Folder, game.GameId];
+        ["--config=" + config, "--no-fullscreen", "--savepath=" + saves, "--path=" + game.Folder, game.GameId];
 
     /// <summary>True when the folder holds a pair of ROM files ScummVM's MT-32 emulator can use: the MT-32's or the CM-32L's
     /// control and PCM ROMs (the names ScummVM's audio documentation gives).</summary>
