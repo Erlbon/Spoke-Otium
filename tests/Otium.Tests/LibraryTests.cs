@@ -96,6 +96,74 @@ public class LibraryTests : IDisposable
         Assert.Same(GameSystems.MegaCD, game.System);
     }
 
+    static byte[] GameCubeImage() => At(0x100, (0x1C, [0xC2, 0x33, 0x9F, 0x3D]));
+
+    [Fact]
+    public void A_cue_sheet_reads_only_files_inside_its_own_folder()
+    {
+        string outside = Write("outside/Other.bin", GameCubeImage());
+        Write("cd/sub/Inside.bin", GameCubeImage());
+        string rooted = Write("cd/Rooted.cue", Encoding.ASCII.GetBytes($"FILE \"{outside}\" BINARY\n  TRACK 01 MODE1/2048\n"));
+        string up = Write("cd/Up.cue", Encoding.ASCII.GetBytes("FILE \"../outside/Other.bin\" BINARY\n  TRACK 01 MODE1/2048\n"));
+        string below = Write("cd/Below.cue", Encoding.ASCII.GetBytes("FILE \"sub/Inside.bin\" BINARY\n  TRACK 01 MODE1/2048\n"));
+
+        Assert.Null(DiscProbe.Probe(rooted));
+        Assert.Null(DiscProbe.Probe(up));
+        Assert.Same(GameSystems.GameCube, DiscProbe.Probe(below));
+    }
+
+    [Fact]
+    public void A_cue_sheet_with_unquoted_names_keeps_its_tracks_out_of_the_list_of_games()
+    {
+        var raw = new byte[2352 * 20];
+        new byte[] { 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00 }.CopyTo(raw, 0);
+        raw[15] = 1;
+        Encoding.ASCII.GetBytes("SEGADISCSYSTEM").CopyTo(raw, 16);
+        Write("cd/Game.bin", raw);
+        Write("cd/Game.cue", Encoding.ASCII.GetBytes("FILE Game.bin BINARY\n  TRACK 01 MODE1/2352\n"));
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+
+        Assert.Equal("Game.cue", Path.GetFileName(Assert.Single(GameScanner.Scan(library)).Path));
+    }
+
+    [Fact]
+    public void A_disc_with_a_directory_record_cut_short_is_read_without_error()
+    {
+        var iso = Iso("PLAYSTATION", null);
+        for (int at = 0; at < 2040; at += 255) iso[20 * 2048 + at] = 255;   // empty records up to the last 8 bytes
+        iso[20 * 2048 + 2040] = 5;
+        Assert.Same(GameSystems.PlayStation, DiscProbe.Probe(Write("short.iso", iso)));
+    }
+
+    [Fact]
+    public void A_damaged_PARAM_SFO_does_not_stop_the_scan_and_the_folder_is_named_from_its_own_name()
+    {
+        var sfo = ParamSfo("TITLE", "Some Game");
+        BitConverter.GetBytes(100_000).CopyTo(sfo, 8);
+        Write("PS3/Broken/PS3_GAME/PARAM.SFO", sfo);
+        Write("PS3/Fine/PS3_GAME/PARAM.SFO", ParamSfo("TITLE", "Fine Game"));
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+
+        var games = GameScanner.Scan(library);
+        Assert.Equal(["Broken", "Fine Game"], games.Select(g => g.Name).Order().ToArray());
+    }
+
+    [Fact]
+    public void A_drive_root_and_a_folder_below_it_merge_whichever_is_added_first()
+    {
+        string root = Path.GetPathRoot(folder)!;
+        var below = new GameLibrary();
+        Assert.True(below.AddFolder(root));
+        Assert.False(below.AddFolder(folder));
+
+        var above = new GameLibrary();
+        Assert.True(above.AddFolder(folder));
+        Assert.True(above.AddFolder(root));
+        Assert.Equal([root], above.Folders);
+    }
+
     [Fact]
     public void Cartridges_are_found_by_file_type_and_a_file_nobody_can_place_waits_for_the_person()
     {

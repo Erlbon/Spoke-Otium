@@ -116,13 +116,7 @@ public static class GameScanner
         {
             try
             {
-                foreach (string raw in File.ReadLines(cue))
-                {
-                    string line = raw.Trim();
-                    if (!line.StartsWith("FILE ", StringComparison.OrdinalIgnoreCase)) continue;
-                    int first = line.IndexOf('"'), last = line.LastIndexOf('"');
-                    if (first >= 0 && last > first) tracks.Add(Path.Combine(Path.GetDirectoryName(cue)!, line[(first + 1)..last]));
-                }
+                tracks.UnionWith(CueSheet.Files(cue));
             }
             catch (IOException) { }
         }
@@ -200,6 +194,8 @@ public static class GameScanner
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+        catch (ArgumentException) { }
+        catch (IndexOutOfRangeException) { }
         known.System = system?.Id;
         return known;
     }
@@ -243,15 +239,17 @@ public static class GameScanner
                 int keyAt = keys + BitConverter.ToUInt16(data, entry);
                 int length = BitConverter.ToInt32(data, entry + 4);
                 int valueAt = values + BitConverter.ToInt32(data, entry + 12);
+                if (keyAt < 0 || keyAt >= data.Length) return null;
                 int keyEnd = Array.IndexOf(data, (byte)0, keyAt);
-                if (keyAt >= data.Length || keyEnd < 0) return null;
+                if (keyEnd < 0) return null;
                 if (Encoding.ASCII.GetString(data, keyAt, keyEnd - keyAt) != "TITLE") continue;
-                if (valueAt + length > data.Length) return null;
+                if (valueAt < 0 || length < 0 || (long)valueAt + length > data.Length) return null;
                 string title = Encoding.UTF8.GetString(data, valueAt, length).TrimEnd('\0').Replace('\n', ' ').Trim();
                 return title.Length > 0 ? title : null;
             }
         }
         catch (IOException) { }
+        catch (ArgumentException) { }
         return null;
     }
 }
