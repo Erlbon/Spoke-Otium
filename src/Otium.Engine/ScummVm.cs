@@ -9,6 +9,13 @@ namespace Otium.Engine;
 /// <param name="Folder">The folder its files are in.</param>
 public sealed record ScummVmGame(string GameId, string Name, string Folder);
 
+/// <summary>How ScummVM plays a game's MIDI music (Roda's 3370A-3372A).</summary>
+/// <param name="FluidSynth">True: General MIDI music goes through the FluidSynth built into ScummVM. False: ScummVM's own
+/// choice, which on Windows is Windows' own synth.</param>
+/// <param name="SoundFont">A SoundFont file of the person's own for FluidSynth; null for the one inside ScummVM.</param>
+/// <param name="Mt32Roms">The folder with the person's MT-32 (or CM-32L) ROM files; null when there are none.</param>
+public sealed record ScummVmMusic(bool FluidSynth, string? SoundFont, string? Mt32Roms);
+
 /// <summary>
 /// ScummVM (Roda's 3340A): a Spokes part of its own, like ares, which Roda never ships. Its games are folders of files,
 /// so ScummVM's own detection names them, and Roda starts them with it. The command line was read in ScummVM 2026.4.0's
@@ -68,6 +75,68 @@ public static class ScummVm
     /// <paramref name="saves"/>.</summary>
     public static IReadOnlyList<string> Arguments(ScummVmGame game, string saves, string config) =>
         ["--config=" + config, "--fullscreen", "--savepath=" + saves, "--path=" + game.Folder, game.GameId];
+
+    /// <summary>True when the folder holds a pair of ROM files ScummVM's MT-32 emulator can use: the MT-32's or the CM-32L's
+    /// control and PCM ROMs (the names ScummVM's audio documentation gives).</summary>
+    public static bool HasMt32Roms(string folder) =>
+        (File.Exists(Path.Combine(folder, "MT32_CONTROL.ROM")) && File.Exists(Path.Combine(folder, "MT32_PCM.ROM")))
+        || (File.Exists(Path.Combine(folder, "CM32L_CONTROL.ROM")) && File.Exists(Path.Combine(folder, "CM32L_PCM.ROM")));
+
+    // The [scummvm] keys Roda owns for the music; ScummVM's own defaults hold for any key left out (base/commandLine.cpp).
+    static readonly string[] MusicKeys = ["music_driver", "gm_device", "mt32_device", "soundfont", "extrapath"];
+
+    /// <summary>The music lines for ScummVM's settings file. With FluidSynth and no MT-32 ROMs every game that has MIDI
+    /// music plays it through FluidSynth, MT-32 music turned into General MIDI by ScummVM. With the ROMs the device is
+    /// left to ScummVM, so a game written for the MT-32 gets the emulator and a General MIDI game gets FluidSynth.</summary>
+    public static IReadOnlyDictionary<string, string> MusicSettings(ScummVmMusic music)
+    {
+        var keys = new Dictionary<string, string>();
+        if (music.FluidSynth)
+        {
+            keys["gm_device"] = "fluidsynth";
+            if (music.Mt32Roms is null) keys["music_driver"] = "fluidsynth";
+            if (music.SoundFont is not null) keys["soundfont"] = music.SoundFont;
+        }
+        if (music.Mt32Roms is not null)
+        {
+            keys["mt32_device"] = "mt32";
+            keys["extrapath"] = music.Mt32Roms;
+        }
+        return keys;
+    }
+
+    /// <summary>The settings file's text with Roda's music keys in its [scummvm] part set to <paramref name="music"/>
+    /// and the ones it does not use taken out; every other line stays as ScummVM wrote it.</summary>
+    public static string WithMusic(string ini, ScummVmMusic music)
+    {
+        var wanted = MusicSettings(music);
+        var lines = new List<string>(ini.Replace("\r\n", "\n").Split('\n'));
+        if (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
+        int start = lines.FindIndex(l => l.Trim().Equals("[scummvm]", StringComparison.OrdinalIgnoreCase));
+        if (start < 0)
+        {
+            lines.InsertRange(0, lines.Count == 0 ? ["[scummvm]"] : ["[scummvm]", ""]);
+            start = 0;
+        }
+        int end = lines.FindIndex(start + 1, l => l.TrimStart().StartsWith('['));
+        if (end < 0) end = lines.Count;
+        for (int i = end - 1; i > start; i--)
+        {
+            int eq = lines[i].IndexOf('=');
+            if (eq > 0 && MusicKeys.Contains(lines[i][..eq].Trim(), StringComparer.OrdinalIgnoreCase)) { lines.RemoveAt(i); end--; }
+        }
+        lines.InsertRange(start + 1, wanted.Select(k => k.Key + "=" + k.Value));
+        return string.Join("\r\n", lines) + "\r\n";
+    }
+
+    /// <summary>Writes the music lines into ScummVM's settings file, making the file when it is not there yet.</summary>
+    public static void WriteMusic(string config, ScummVmMusic music)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+        string before = File.Exists(config) ? File.ReadAllText(config) : "";
+        string after = WithMusic(before, music);
+        if (after != before) File.WriteAllText(config, after);
+    }
 
     /// <summary>Starts the game in ScummVM. The process is ScummVM's.</summary>
     public static Process Start(string exe, ScummVmGame game, string saves, string config)

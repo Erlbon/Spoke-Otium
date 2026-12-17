@@ -248,6 +248,30 @@ public class LibraryTests : IDisposable
             ScummVm.Arguments(new ScummVmGame("scumm:monkey", "The Secret of Monkey Island", @"D:\Games\Monkey Island"), @"G:\Games\Saves\ScummVM", @"G:\Games\ScummVM\scummvm.ini"));
 
     [Fact]
+    public void ScummVM_plays_MIDI_through_FluidSynth_and_turning_it_off_takes_Rodas_lines_out_again()
+    {
+        const string written = "[scummvm]\r\nversioninfo=2026.4.0\r\nmusic_driver=adlib\r\n\r\n[sky]\r\ngameid=sky\r\nmusic_driver=adlib\r\n";
+        string on = ScummVm.WithMusic(written, new ScummVmMusic(true, @"D:\Fonts\My.sf2", null));
+        Assert.Equal("[scummvm]\r\ngm_device=fluidsynth\r\nmusic_driver=fluidsynth\r\nsoundfont=D:\\Fonts\\My.sf2\r\nversioninfo=2026.4.0\r\n\r\n[sky]\r\ngameid=sky\r\nmusic_driver=adlib\r\n", on);
+        Assert.Equal("[scummvm]\r\nversioninfo=2026.4.0\r\n\r\n[sky]\r\ngameid=sky\r\nmusic_driver=adlib\r\n",
+            ScummVm.WithMusic(on, new ScummVmMusic(false, null, null)));
+        Assert.Equal("[scummvm]\r\ngm_device=fluidsynth\r\nmusic_driver=fluidsynth\r\n", ScummVm.WithMusic("", new ScummVmMusic(true, null, null)));
+    }
+
+    [Fact]
+    public void With_MT_32_ROMs_ScummVM_picks_the_emulator_for_MT_32_games_and_FluidSynth_for_General_MIDI()
+    {
+        string roms = Path.Combine(folder, "MT-32 ROMs");
+        Directory.CreateDirectory(roms);
+        File.WriteAllText(Path.Combine(roms, "MT32_CONTROL.ROM"), "");
+        Assert.False(ScummVm.HasMt32Roms(roms));
+        File.WriteAllText(Path.Combine(roms, "MT32_PCM.ROM"), "");
+        Assert.True(ScummVm.HasMt32Roms(roms));
+        Assert.Equal(new Dictionary<string, string> { ["gm_device"] = "fluidsynth", ["mt32_device"] = "mt32", ["extrapath"] = roms },
+            ScummVm.MusicSettings(new ScummVmMusic(true, null, roms)));
+    }
+
+    [Fact]
     public void Dolphin_starts_the_game_in_batch_mode_in_full_screen() =>
         Assert.Equal(["-b", "-e", @"C:\g\Game.rvz", "-C", "Dolphin.Display.Fullscreen=True"], Emulators.WithId("dolphin")!.Arguments(@"C:\g\Game.rvz"));
 
