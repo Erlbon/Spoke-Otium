@@ -312,7 +312,7 @@ public class LibraryTests : IDisposable
 
     [Fact]
     public void ScummVM_starts_the_game_by_its_id_in_its_folder_with_its_saves_and_settings_in_the_Games_folder() =>
-        Assert.Equal(["--config=G:\\Games\\ScummVM\\scummvm.ini", "--fullscreen", "--savepath=G:\\Games\\Saves\\ScummVM", "--path=D:\\Games\\Monkey Island", "scumm:monkey"],
+        Assert.Equal(["--config=G:\\Games\\ScummVM\\scummvm.ini", "--no-fullscreen", "--savepath=G:\\Games\\Saves\\ScummVM", "--path=D:\\Games\\Monkey Island", "scumm:monkey"],
             ScummVm.Arguments(new ScummVmGame("scumm:monkey", "The Secret of Monkey Island", @"D:\Games\Monkey Island"), @"G:\Games\Saves\ScummVM", @"G:\Games\ScummVM\scummvm.ini"));
 
     [Fact]
@@ -340,15 +340,28 @@ public class LibraryTests : IDisposable
     }
 
     [Fact]
-    public void Dolphin_starts_the_game_in_batch_mode_in_full_screen() =>
-        Assert.Equal(["-b", "-e", @"C:\g\Game.rvz", "-C", "Dolphin.Display.Fullscreen=True"], Emulators.WithId("dolphin")!.Arguments(@"C:\g\Game.rvz"));
+    public void Dolphin_starts_the_game_in_batch_mode_in_a_window() =>
+        Assert.Equal(["-b", "-e", @"C:\g\Game.rvz", "-C", "Dolphin.Display.Fullscreen=False"], Emulators.WithId("dolphin")!.Arguments(@"C:\g\Game.rvz"));
+
+    [Fact]
+    public void No_emulator_is_asked_for_full_screen()
+    {
+        string[] on = ["--fullscreen", "-fullscreen", "-full-screen", "--fullscreen=true", "Dolphin.Display.Fullscreen=True", "window:fullscreen=yes"];
+        foreach (var emulator in Emulators.All)
+        {
+            var args = emulator.Arguments(@"C:\g\Game.bin");
+            Assert.DoesNotContain(args, a => on.Contains(a, StringComparer.OrdinalIgnoreCase));
+            int f = args.ToList().IndexOf("-f");   // melonDS, Cemu and Azahar's switch, shadPS4's value
+            if (f >= 0) Assert.Equal("false", args[f + 1]);
+        }
+    }
 
     [Fact]
     public void A_PlayStation_3_folder_boots_its_EBOOT()
     {
         string game = Path.Combine(folder, "BLUS30001");
         Directory.CreateDirectory(game);
-        Assert.Equal(["--no-gui", "--fullscreen", Path.Combine(game, "PS3_GAME", "USRDIR", "EBOOT.BIN")], Emulators.WithId("rpcs3")!.Arguments(game));
+        Assert.Equal(["--no-gui", Path.Combine(game, "PS3_GAME", "USRDIR", "EBOOT.BIN")], Emulators.WithId("rpcs3")!.Arguments(game));
     }
 
     [Fact]
@@ -382,13 +395,13 @@ public class LibraryTests : IDisposable
         Assert.Equal(Path.Combine(game, "GAME.EXE"), entry.Dos!.Program);
         Assert.Equal([Path.Combine(game, "SETUP.EXE")], entry.Dos.Setups);
         Assert.Equal(Path.Combine(game, "GAME.CUE"), entry.Dos.CdImage);
-        Assert.Equal(["--noprimaryconf", "--nolocalconf", "--fullscreen", "--conf", "r.conf", "-c", $"mount c \"{game}\"",
+        Assert.Equal(["--noprimaryconf", "--nolocalconf", "--set", "fullscreen=off", "--conf", "r.conf", "-c", $"mount c \"{game}\"",
             "-c", $"imgmount d \"{entry.Dos.CdImage}\" -t cdrom", "-c", "c:", "-c", "GAME.EXE", "--exit"], DosBox.Arguments(entry.Dos, entry.Dos.Program, "r.conf"));
 
         // a game's own dosbox.conf comes after Roda's; when it starts the game itself, it does, but not for its setup
         Write("DOS\\My Game\\dosbox.conf", Encoding.ASCII.GetBytes("[cpu]\ncpu_cycles = 3000\n[autoexec]\nmount c .\nc:\ngame\n"));
         string own = Path.Combine(game, "dosbox.conf");
-        Assert.Equal(["--noprimaryconf", "--nolocalconf", "--fullscreen", "--conf", "r.conf", "--conf", own], DosBox.Arguments(entry.Dos, entry.Dos.Program, "r.conf"));
+        Assert.Equal(["--noprimaryconf", "--nolocalconf", "--set", "fullscreen=off", "--conf", "r.conf", "--conf", own], DosBox.Arguments(entry.Dos, entry.Dos.Program, "r.conf"));
         Assert.Contains("--noautoexec", DosBox.Arguments(entry.Dos, entry.Dos.Setups[0], "r.conf"));
     }
 
@@ -415,8 +428,8 @@ public class LibraryTests : IDisposable
         Assert.Equal(["Booter", "Pyramid"], games.Select(g => g.Name));
         Assert.All(games, g => Assert.Same(GameSystems.Dos, g.System));
         var pyramid = games.Single(g => g.Path == disk).Dos!;
-        Assert.Equal(["-c", $"imgmount a \"{disk}\" -t floppy", "-c", "a:", "-c", "dir /w"], DosBox.Arguments(pyramid, null, "r.conf").Skip(5));
-        Assert.Equal([booter], DosBox.Arguments(games.Single(g => g.Path == booter).Dos!, null, "r.conf").Skip(5));
+        Assert.Equal(["-c", $"imgmount a \"{disk}\" -t floppy", "-c", "a:", "-c", "dir /w"], DosBox.Arguments(pyramid, null, "r.conf").Skip(6));
+        Assert.Equal([booter], DosBox.Arguments(games.Single(g => g.Path == booter).Dos!, null, "r.conf").Skip(6));
     }
 
     [Fact]

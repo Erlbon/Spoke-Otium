@@ -42,7 +42,7 @@ public sealed record AresStartResult(AresSession? Session, IReadOnlyList<AresPro
 
 /// <summary>
 /// Starts a console game with ares, as the trial of 12 Dec 2026 showed Roda must (Roda's roadmap, section 3ao, step E4):
-/// it writes ares's settings, names the console, starts ares in kiosk mode and full screen, retries with Direct3D when
+/// it writes ares's settings, names the console, starts ares in kiosk mode in a window, retries with Direct3D when
 /// ares's own video driver fails, gives ares the focus, and reads ares's words to say what went wrong.
 /// </summary>
 public static class AresLauncher
@@ -82,9 +82,9 @@ public static class AresLauncher
         return problems;
     }
 
-    /// <summary>ares's command line: kiosk mode (no menus, no file dialog), full screen, the console named.</summary>
+    /// <summary>ares's command line: kiosk mode (no menus, no file dialog), windowed (never full screen, Roda's 3706A), the console named.</summary>
     public static IReadOnlyList<string> Arguments(AresConsole console, string settingsFile, string game) =>
-        ["--kiosk", "--fullscreen", "--system", console.Name, "--settings-file", Path.GetFullPath(settingsFile), Path.GetFullPath(game)];
+        ["--kiosk", "--system", console.Name, "--settings-file", Path.GetFullPath(settingsFile), Path.GetFullPath(game)];
 
     /// <summary>Whether Windows has a device to play sound on.</summary>
     public static bool WindowsHasSound()

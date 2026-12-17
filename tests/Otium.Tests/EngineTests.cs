@@ -411,10 +411,11 @@ public class LauncherTests : IDisposable
     }
 
     [Fact]
-    public void The_command_line_is_kiosk_full_screen_with_the_console_named()
+    public void The_command_line_is_kiosk_windowed_with_the_console_named()
     {
         var args = AresLauncher.Arguments(AresConsoles.Famicom, Path.Combine(folder, "s.bml"), Path.Combine(folder, "g.nes"));
-        Assert.Equal(["--kiosk", "--fullscreen", "--system", "Famicom", "--settings-file"], args.Take(5));
+        Assert.Equal(["--kiosk", "--system", "Famicom", "--settings-file"], args.Take(4));
+        Assert.DoesNotContain("--fullscreen", args);
         Assert.Equal(Path.Combine(folder, "g.nes"), args[^1]);
     }
 

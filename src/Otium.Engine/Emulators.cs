@@ -11,7 +11,7 @@ namespace Otium.Engine;
 /// <param name="Id">Short and stable: the key in the library file.</param>
 /// <param name="Name">Its name, as the person knows it.</param>
 /// <param name="ExeNames">Its program's file names on Windows.</param>
-/// <param name="Arguments">The command line that starts one game at once, in full screen, without the emulator's own
+/// <param name="Arguments">The command line that starts one game at once, in a window, without the emulator's own
 /// game list: given the game's path.</param>
 /// <param name="Folders">Folders it is often installed in, relative to Program Files, the user's local programs folder
 /// and the root of each fixed drive.</param>

@@ -6,7 +6,7 @@ static class Program
 {
     const string Help = """
         otium play <game> --ares <ares.exe> --settings <settings.bml> [options]
-            Starts the game in ares, full screen, and waits until it ends. Escape leaves the game.
+            Starts the game in ares, in a window, and waits until it ends. Escape leaves the game.
             --console <name>       the console, when the file does not say (see: otium consoles)
             --system-file <file>   a console's own system file; may be given more than once
             --saves <folder>       where saves go

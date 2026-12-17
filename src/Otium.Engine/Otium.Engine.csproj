@@ -5,7 +5,7 @@
        source, and are named where they are used. -->
   <PropertyGroup>
     <RootNamespace>Otium.Engine</RootNamespace>
-    <Description>Spoke-Otium's engine: starts console games with ares in full screen, with the settings, keys and system files the game needs.</Description>
+    <Description>Spoke-Otium's engine: starts console games with ares in a window, with the settings, keys and system files the game needs.</Description>
   </PropertyGroup>
 
   <ItemGroup>

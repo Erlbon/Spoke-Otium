@@ -195,7 +195,8 @@ public static class DosBox
     /// </summary>
     public static IReadOnlyList<string> Arguments(DosGame game, string? program, string config)
     {
-        var a = new List<string> { "--noprimaryconf", "--nolocalconf", "--fullscreen", "--conf", config };
+        // --set comes after every config file, so a game's own dosbox.conf cannot turn full screen on (Roda's 3706A)
+        var a = new List<string> { "--noprimaryconf", "--nolocalconf", "--set", "fullscreen=off", "--conf", config };
         if (game.Floppy is string floppy)
         {
             var sector = new byte[512];
