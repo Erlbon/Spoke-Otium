@@ -89,6 +89,12 @@ public sealed record AresSetup
             file.Set("Audio/Driver", "None");
             file.Set("Video/Blocking", "true");
         }
+        else
+        {
+            // Only what Roda wrote for a PC without sound is taken back, so ares uses its own defaults again.
+            if (file.Get("Audio/Driver") == "None") file.Remove("Audio/Driver");
+            if (file.Get("Video/Blocking") == "true") file.Remove("Video/Blocking");
+        }
         // The person never sees ares's file dialog; a game that cannot start is said so by Roda.
         file.Set("General/NoFilePrompt", "true");
     }
