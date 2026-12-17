@@ -66,12 +66,16 @@ public static class GameSystems
     /// as the console of a file: only ScummVM's detection puts a game here.</summary>
     public static readonly GameSystem ScummVm = new("scummvm", "ScummVM", null, []);
 
-    /// <summary>Every console, in shelf order: ares's first, then the newer ones, then ScummVM's games.</summary>
+    /// <summary>DOS games (3670A), started in DOSBox Staging: folders, or floppy images on their own, found by
+    /// <see cref="DosBox.Find"/>, never offered as the console of a file.</summary>
+    public static readonly GameSystem Dos = new("dos", "DOS", "DOS", []);
+
+    /// <summary>Every console, in shelf order: ares's first, then the newer ones, then ScummVM's games, then DOS games.</summary>
     public static IReadOnlyList<GameSystem> All { get; } =
     [
         Nes, Snes, N64, GameBoy, GameBoyColor, GameBoyAdvance, Sg1000, MasterSystem, GameGear, MegaDrive, Mega32X, MegaCD,
         Saturn, PlayStation, PCEngine, NeoGeoPocket, NeoGeoPocketColor, WonderSwan, WonderSwanColor, Atari2600, ColecoVision,
-        NintendoDS, Nintendo3DS, GameCube, Wii, WiiU, PlayStation2, Psp, PlayStation3, PlayStation4, Dreamcast, Xbox, Xbox360, ScummVm,
+        NintendoDS, Nintendo3DS, GameCube, Wii, WiiU, PlayStation2, Psp, PlayStation3, PlayStation4, Dreamcast, Xbox, Xbox360, ScummVm, Dos,
     ];
 
     /// <summary>A console by its id, or null.</summary>

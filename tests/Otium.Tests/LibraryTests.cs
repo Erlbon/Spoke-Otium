@@ -262,7 +262,7 @@ public class LibraryTests : IDisposable
 
     [Fact]
     public void Every_newer_console_has_an_emulator_Roda_knows() =>
-        Assert.All(GameSystems.All.Where(s => s.Ares is null && s != GameSystems.ScummVm), s => Assert.NotNull(Emulators.WithId(s.Emulator)));
+        Assert.All(GameSystems.All.Where(s => s.Ares is null && s != GameSystems.ScummVm && s != GameSystems.Dos), s => Assert.NotNull(Emulators.WithId(s.Emulator)));
 
     /// <summary>What ScummVM 2026.4.0's detectGames prints ("%-30s %-58s %s" under a heading), with a description
     /// longer than its column and a path with spaces.</summary>
@@ -364,6 +364,69 @@ public class LibraryTests : IDisposable
     public void A_cover_is_read_from_the_consoles_libretro_thumbnails_repository() =>
         Assert.Equal("https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Game_Boy/master/Named_Boxarts/Tetris%20%28World%29%20%28Rev%201%29.png",
             GameCovers.Address(GameSystems.GameBoy, "Tetris (World) (Rev 1)")!.AbsoluteUri);
+
+    [Fact]
+    public void A_folder_in_a_DOS_folder_is_one_DOS_game_started_by_its_one_program_with_its_CD_in_drive_D()
+    {
+        string game = Path.GetDirectoryName(Write("DOS\\My Game\\GAME.EXE", new byte[64]))!;
+        Write("DOS\\My Game\\SETUP.EXE", new byte[32]);
+        Write("DOS\\My Game\\GAME.CUE", Encoding.ASCII.GetBytes("FILE \"GAME.BIN\" BINARY\n"));
+        Write("DOS\\My Game\\GAME.BIN", new byte[2352]);
+        Write("Windows tools\\tool.exe", new byte[64]);   // not in a DOS folder, not in libretro's list: no game
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+
+        var entry = Assert.Single(GameScanner.Scan(library));
+        Assert.Same(GameSystems.Dos, entry.System);
+        Assert.Equal("My Game", entry.Name);
+        Assert.Equal(Path.Combine(game, "GAME.EXE"), entry.Dos!.Program);
+        Assert.Equal([Path.Combine(game, "SETUP.EXE")], entry.Dos.Setups);
+        Assert.Equal(Path.Combine(game, "GAME.CUE"), entry.Dos.CdImage);
+        Assert.Equal(["--noprimaryconf", "--nolocalconf", "--fullscreen", "--conf", "r.conf", "-c", $"mount c \"{game}\"",
+            "-c", $"imgmount d \"{entry.Dos.CdImage}\" -t cdrom", "-c", "c:", "-c", "GAME.EXE", "--exit"], DosBox.Arguments(entry.Dos, entry.Dos.Program, "r.conf"));
+
+        // a game's own dosbox.conf comes after Roda's; when it starts the game itself, it does, but not for its setup
+        Write("DOS\\My Game\\dosbox.conf", Encoding.ASCII.GetBytes("[cpu]\ncpu_cycles = 3000\n[autoexec]\nmount c .\nc:\ngame\n"));
+        string own = Path.Combine(game, "dosbox.conf");
+        Assert.Equal(["--noprimaryconf", "--nolocalconf", "--fullscreen", "--conf", "r.conf", "--conf", own], DosBox.Arguments(entry.Dos, entry.Dos.Program, "r.conf"));
+        Assert.Contains("--noautoexec", DosBox.Arguments(entry.Dos, entry.Dos.Setups[0], "r.conf"));
+    }
+
+    [Fact]
+    public void Of_several_programs_Roda_takes_the_one_named_like_the_folder_and_otherwise_asks()
+    {
+        string a = Write("Keen\\KEEN.EXE", new byte[4]), b = Write("Keen\\EDITOR.EXE", new byte[4]), s = Write("Keen\\INSTALL.EXE", new byte[4]);
+        string keen = Path.GetDirectoryName(a)!;
+        Assert.Equal(a, DosBox.Guess(keen, [a, b, s]));
+        Assert.Null(DosBox.Guess(Path.Combine(folder, "Other"), [a, b, s]));
+        Assert.True(GameNames.MayBeDos(@"C:\Games\Prince\PRINCE.EXE", 159968));   // in libretro's DOS list at that size
+        Assert.False(GameNames.MayBeDos(@"C:\Games\Prince\PRINCE.EXE", 159969));
+    }
+
+    [Fact]
+    public void A_floppy_in_a_DOS_folder_is_a_game_shown_on_drive_A_or_booted_when_it_is_not_a_DOS_disk()
+    {
+        byte[] dosDisk = At(368_640, (11, [0, 2, 2, 1, 0, 2]), (510, [0x55, 0xAA]));
+        string disk = Write("DOS\\Pyramid.ima", dosDisk), booter = Write("DOS\\Booter.ima", new byte[368_640]);
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+
+        var games = GameScanner.Scan(library);
+        Assert.Equal(["Booter", "Pyramid"], games.Select(g => g.Name));
+        Assert.All(games, g => Assert.Same(GameSystems.Dos, g.System));
+        var pyramid = games.Single(g => g.Path == disk).Dos!;
+        Assert.Equal(["-c", $"imgmount a \"{disk}\" -t floppy", "-c", "a:", "-c", "dir /w"], DosBox.Arguments(pyramid, null, "r.conf").Skip(5));
+        Assert.Equal([booter], DosBox.Arguments(games.Single(g => g.Path == booter).Dos!, null, "r.conf").Skip(5));
+    }
+
+    [Fact]
+    public void DOS_music_goes_to_MT32_only_when_the_game_was_switched_and_the_ROMs_are_there_else_to_the_SoundFont()
+    {
+        Assert.Contains("mididevice = mt32", DosBox.Config(new DosMusic(@"C:\gs.sf2", @"C:\roms", Mt32: true)));
+        Assert.Contains("mididevice = fluidsynth", DosBox.Config(new DosMusic(@"C:\gs.sf2", null, Mt32: true)));
+        Assert.Contains("soundfont = C:\\gs.sf2", DosBox.Config(new DosMusic(@"C:\gs.sf2", null, Mt32: false)));
+        Assert.Contains("mididevice = port", DosBox.Config(new DosMusic(null, null, Mt32: false)));   // no SoundFont: Windows' synth
+    }
 
     [Fact]
     public void A_cover_name_replaces_the_characters_libretro_replaces() =>

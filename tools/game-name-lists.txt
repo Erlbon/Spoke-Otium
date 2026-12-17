@@ -28,3 +28,5 @@ megacd = metadat/redump/Sega - Mega-CD - Sega CD.dat
 dc = metadat/redump/Sega - Dreamcast.dat
 gc = metadat/redump/Nintendo - GameCube.dat
 wii = metadat/redump/Nintendo - Wii.dat
+# DOS (Roda's 3670A): one list of game files, programs and floppy images, read by file name, size and CRC32.
+dos = dat/DOS.dat

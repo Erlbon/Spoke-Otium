@@ -1,5 +1,5 @@
 # Make-GameNames.ps1 - builds src\Otium.Engine\GameNames.tsv.gz, the list GameNames reads: one line per game file,
-# "console id <tab> CRC32 <tab> proper name", from libretro-database's clrmamepro lists (CC BY-SA 4.0,
+# "console id <tab> CRC32 <tab> proper name" (DOS rows add the file's name and size), from libretro-database's clrmamepro lists (CC BY-SA 4.0,
 # https://github.com/libretro/libretro-database). Run it again to take in a newer libretro-database.
 #
 #   powershell -NoProfile -File tools\Make-GameNames.ps1 [-Commit <libretro-database commit or branch>]
@@ -33,8 +33,14 @@ foreach ($id in $lists.Keys) {
     foreach ($game in [regex]::Matches($text, '(?ms)^game \((.*?)^\)')) {
         $body = $game.Groups[1].Value
         $name = [regex]::Match($body, '(?m)^\s*name "((?:[^"\\]|\\.)*)"').Groups[1].Value
+        $rom = [regex]::Match($body, 'rom \( name "((?:[^"\\]|\\.)*)" size (\d+) crc ([0-9A-Fa-f]{8})')
         $crc = [regex]::Match($body, 'rom \(.*?\bcrc ([0-9A-Fa-f]{8})').Groups[1].Value
-        if ($name -and $crc) {
+        if ($id -eq 'dos' -and $name -and $rom.Success) {
+            # a DOS game is a folder: Roda finds it by a program's file name and size before reading its checksum
+            $rows.Add("$id`t$($rom.Groups[3].Value.ToUpperInvariant())`t$($name -replace '\t', ' ')`t$($rom.Groups[1].Value.ToUpperInvariant())`t$($rom.Groups[2].Value)")
+            $count++
+        }
+        elseif ($name -and $crc) {
             $rows.Add("$id`t$($crc.ToUpperInvariant())`t$($name -replace '\t', ' ')")
             $count++
         }
