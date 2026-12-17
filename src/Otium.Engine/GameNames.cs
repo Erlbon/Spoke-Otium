@@ -9,14 +9,22 @@ namespace Otium.Engine;
 /// </summary>
 public static class GameNames
 {
-    static readonly Lazy<Dictionary<string, Dictionary<uint, string>>> Lists = new(Load);
+    static readonly Lazy<(Dictionary<string, Dictionary<uint, string>> Lists, HashSet<(string, long)> DosFiles)> Data = new(Load);
+    static Dictionary<string, Dictionary<uint, string>> Lists => Data.Value.Lists;
 
     /// <summary>The proper name for this console and checksum, or null when the list has none.</summary>
     public static string? Lookup(GameSystem system, uint crc) =>
-        Lists.Value.TryGetValue(system.Id, out var list) && list.TryGetValue(crc, out var name) ? name : null;
+        Lists.TryGetValue(system.Id, out var list) && list.TryGetValue(crc, out var name) ? name : null;
+
+    /// <summary>
+    /// True when libretro's DOS list has a file of this name and size (3670A), so it is worth reading its checksum;
+    /// a folder of Windows programs is then never read through.
+    /// </summary>
+    public static bool MayBeDos(string path, long size) =>
+        Data.Value.DosFiles.Contains((System.IO.Path.GetFileName(path).ToUpperInvariant(), size));
 
     /// <summary>How many names the list holds for a console.</summary>
-    public static int Count(GameSystem system) => Lists.Value.TryGetValue(system.Id, out var list) ? list.Count : 0;
+    public static int Count(GameSystem system) => Lists.TryGetValue(system.Id, out var list) ? list.Count : 0;
 
     /// <summary>
     /// The checksums a game file is looked up by: the whole file, and for a file with a copier's or an emulator's header
@@ -50,21 +58,23 @@ public static class GameNames
 
     static bool IsSnes(string path) => GameSystems.Snes.Extensions.Contains(Path.GetExtension(path).TrimStart('.').ToLowerInvariant());
 
-    static Dictionary<string, Dictionary<uint, string>> Load()
+    static (Dictionary<string, Dictionary<uint, string>>, HashSet<(string, long)>) Load()
     {
         var lists = new Dictionary<string, Dictionary<uint, string>>(StringComparer.OrdinalIgnoreCase);
+        var dosFiles = new HashSet<(string, long)>();
         using var resource = typeof(GameNames).Assembly.GetManifestResourceStream("Otium.Engine.GameNames.tsv.gz");
-        if (resource is null) return lists;
+        if (resource is null) return (lists, dosFiles);
         using var gzip = new GZipStream(resource, CompressionMode.Decompress);
         using var reader = new StreamReader(gzip);
         string? line;
         while ((line = reader.ReadLine()) is not null)
         {
             var parts = line.Split('\t');
-            if (parts.Length != 3 || !uint.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out uint crc)) continue;
+            if (parts.Length is not (3 or 5) || !uint.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out uint crc)) continue;
             if (!lists.TryGetValue(parts[0], out var list)) lists[parts[0]] = list = [];
             list.TryAdd(crc, parts[2]);
+            if (parts.Length == 5 && long.TryParse(parts[4], out long size)) dosFiles.Add((parts[3], size));
         }
-        return lists;
+        return (lists, dosFiles);
     }
 }

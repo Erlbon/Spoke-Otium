@@ -19,6 +19,9 @@ public sealed record GameEntry(string Path, GameSystem? System, string Name, lon
 
     /// <summary>The game as ScummVM's detection named it, for a game ScummVM starts (3340A); null for any other.</summary>
     public ScummVmGame? ScummVm { get; init; }
+
+    /// <summary>The DOS game, for a game DOSBox Staging starts (3670A); null for any other.</summary>
+    public DosGame? Dos { get; init; }
 }
 
 /// <summary>
@@ -47,6 +50,12 @@ public sealed class GameLibrary
     /// <summary>When each game was last started from Roda.</summary>
     [JsonPropertyName("lastPlayed")] public Dictionary<string, DateTime> LastPlayed { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The program the person chose to start a DOS game (3671A): its folder to the program.</summary>
+    [JsonPropertyName("dosPrograms")] public Dictionary<string, string> DosPrograms { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The DOS games the person switched to MT-32 music (3672A), by folder or floppy image.</summary>
+    [JsonPropertyName("dosMt32")] public HashSet<string> DosMt32 { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>What was learnt about each file, kept while its size and time are unchanged.</summary>
     [JsonPropertyName("known")] public Dictionary<string, KnownFile> Known { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -70,6 +79,8 @@ public sealed class GameLibrary
         library.Named = new(library.Named, StringComparer.OrdinalIgnoreCase);
         library.Emulators = new(library.Emulators, StringComparer.OrdinalIgnoreCase);
         library.LastPlayed = new(library.LastPlayed, StringComparer.OrdinalIgnoreCase);
+        library.DosPrograms = new(library.DosPrograms, StringComparer.OrdinalIgnoreCase);
+        library.DosMt32 = new(library.DosMt32, StringComparer.OrdinalIgnoreCase);
         library.Known = new(library.Known, StringComparer.OrdinalIgnoreCase);
         return library;
     }

@@ -82,12 +82,21 @@ public static class GameScanner
             catch (UnauthorizedAccessException) { continue; }
             catch (IOException) { continue; }
 
+            // a DOS game is the whole folder (3670A); its files are not games of their own
+            if (DosBox.Find(current, files, library) is { } dosGame)
+            {
+                seen.Add(current);
+                foreach (string file in files) seen.Add(file);
+                found.Add(WithLastPlayed(dosGame, library));
+                continue;
+            }
+
             var tracks = TracksOfSheets(files);
             foreach (string file in files)
             {
                 cancellation.ThrowIfCancellationRequested();
                 if (tracks.Contains(file)) continue;
-                var game = Read(file, library);
+                var game = DosBox.Floppy(file, library) ?? Read(file, library);
                 if (game is null) continue;
                 seen.Add(file);
                 found.Add(WithLastPlayed(game, library));
@@ -217,7 +226,7 @@ public static class GameScanner
         return new GameEntry(folder, system, name, FolderSize(folder), null);
     }
 
-    static long FolderSize(string folder)
+    internal static long FolderSize(string folder)
     {
         try { return new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); }
         catch (IOException) { return 0; }
