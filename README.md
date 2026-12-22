@@ -15,8 +15,8 @@ a list of 86,259 games made from [libretro-database](https://github.com/libretro
 `THIRD-PARTY-NOTICES.md`; `tools/Make-GameNames.ps1` makes it again). Box covers are fetched on a yes, never shipped.
 
 - `Otium.Engine` is a .NET 10 library (`net10.0-windows`, 64-bit Windows 10 and 11).
-- `otium.exe` (`Otium.Cli`) starts a game from the command line, the way the Games room will. It is for trying the
-  engine on a PC or in a test machine without Roda.
+- `otium.exe` (`Otium.Cli`) is what Roda runs. It also starts a game from the command line, for trying the engine
+  without Roda.
 - `Otium.Tests` tests the engine's rules. ares is not started there.
 
 ## What it does
@@ -60,13 +60,30 @@ Not tried: a controller, sound, saves, and any console past the Game Boy with a 
 
 ## How Roda uses it
 
-Roda holds this repository as a git submodule in `Spokes/Spoke-Otium` and references `Otium.Engine` as a project, as it
-does Spoke-Fanum. ares itself comes as a program of its own.
+Roda starts `otium.exe` and reads its JSON; it loads none of this code, so a release here needs no new Roda. A copy
+comes with Roda, and the Spokes page fetches newer ones (`pack.ps1` makes the files it reads). ares itself comes as a
+program of its own.
+
+### For Roda
+
+Every message is one line of JSON in UTF-8, with camelCase names. Fields are only added, never renamed or removed, and
+a field without a value is left out. What went wrong without stopping the command is said on standard error.
+
+| Command | Standard input | Answer |
+|---|---|---|
+| `scan --library <file> --known <file> --covers <folder> [--scummvm <exe> --scummvm-config <file>]` | - | `systems` (`id`, `name`, `covers`, `nameable`, and what starts its games: `part` and `program`, or `emulator`), `emulators` (`id`, `name`, `exeNames`, `found`), `games` (`path`, `system`, `name`, `size`, `lastPlayed`, `cover`, `coverMissing`, `scummVm`, `dos`) |
+| `covers --covers <folder>` | a list of `system` and `name`; held open while Roda waits | `fetched`, a number |
+| `system-file <file> --console <ares's name>` | - | `fits`, `keepAs` (the start of the name to keep it under), `found` (`console`, `type`) |
+| `run` | a request: `game` as `scan` gave it, `library`, `programs` (part id to its program), `saves`, `aresSettings`, `scummVmConfig`, `dosBoxConfig`, `dosProgram`, `fluidSynth`, `soundFont`, `mt32Roms`, `pads` as `pads` gave them. Then `close` closes the game, when `closes` was true | `event`: `started` (`processId`, `program`, `closes`) and, when the game is over, `ended`; or `notStarted`. Both ends carry `problems` (`text`, and `systemFile` when the console lacks its own file). The game goes on when Roda closes |
+| `pads` | `reset` ignores what is held until it is let go; the end of input ends the command | `pads` at the start and when they change; `action`: `up`, `down`, `left`, `right`, `accept`, `back`, `leave` |
+
+The library file is Roda's: Otium only reads it (`folders`, `named`, `emulators`, `systemFiles`, `lastPlayed`,
+`dosPrograms`, `dosMt32`). What a scan learns about each file goes in the `--known` file, which is Otium's.
 
 ## Build and test
 
 ```powershell
 dotnet build Spoke-Otium.slnx -p:Platform=x64
 dotnet test  Spoke-Otium.slnx -p:Platform=x64
-dotnet publish src\Otium.Cli\Otium.Cli.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+.\pack.ps1   # the release files, in release\
 ```

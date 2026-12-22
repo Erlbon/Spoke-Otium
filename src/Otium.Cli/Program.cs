@@ -16,6 +16,8 @@ static class Program
         otium consoles             the consoles, their file types and whether they need a system file
         otium console <game>       which console a game file is for
         otium identify <file>      which console's system file a file is, by its checksum
+        otium scan | covers | system-file | run | pads
+            what Roda asks for, in JSON (see the README, "For Roda")
         Exit codes: 0 the game ran, 1 it did not start, 2 wrong command.
         """;
 
@@ -30,6 +32,11 @@ static class Program
                 "consoles" => Consoles(),
                 "console" when args.Length == 2 => OneConsole(args[1]),
                 "identify" when args.Length == 2 => Identify(args[1]),
+                "scan" => RodaCommands.Scan(args[1..]),
+                "covers" => await RodaCommands.Covers(args[1..]),
+                "system-file" => RodaCommands.SystemFile(args[1..]),
+                "run" => await RodaCommands.Run(),
+                "pads" => RodaCommands.Pads(),
                 _ => Wrong($"Not a command: {string.Join(' ', args)}"),
             };
         }
