@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Otium.Engine\Otium.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Otium.Cli\Otium.Cli.csproj" />
   </ItemGroup>
 
   <ItemGroup>

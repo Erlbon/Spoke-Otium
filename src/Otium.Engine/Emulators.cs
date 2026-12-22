@@ -53,7 +53,7 @@ public static class Emulators
             WorkingDirectory = Path.GetDirectoryName(exe)!,
         };
         foreach (string argument in emulator.Arguments(game)) info.ArgumentList.Add(argument);
-        return Process.Start(info) ?? throw new InvalidOperationException($"{emulator.Name} did not start.");
+        return Quietly.Start(info);
     }
 
     static IEnumerable<string> Candidates(Emulator emulator)

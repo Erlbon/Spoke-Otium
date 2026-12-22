@@ -243,6 +243,6 @@ public static class DosBox
         File.WriteAllText(config, Config(music));
         var info = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = game.Folder };
         foreach (string argument in Arguments(game, program, config)) info.ArgumentList.Add(argument);
-        return Process.Start(info) ?? throw new InvalidOperationException("DOSBox Staging did not start.");
+        return Quietly.Start(info);
     }
 }

@@ -88,7 +88,7 @@ public sealed class PadActions
 
 /// <summary>
 /// Reads the pads through SDL3 on a thread of its own: SDL wants its events pumped on the thread that started it,
-/// and never on a window's thread it does not own. Raises <see cref="Acted"/> on that thread.
+/// and never on a window's thread it does not own. Tells what it reads on that thread.
 /// </summary>
 public sealed class PadReader : IDisposable
 {
@@ -96,18 +96,18 @@ public sealed class PadReader : IDisposable
     const int TickMs = 16, ListEveryMs = 1000, NoPadTickMs = 250;
 
     readonly Thread _thread;
+    readonly Action<IReadOnlyList<ConnectedPad>> _listed;
+    readonly Action<PadAction> _acted;
     volatile bool _stop, _reset;
-    volatile IReadOnlyList<ConnectedPad> _connected = [];
-
-    /// <summary>An action from any pad.</summary>
-    public event Action<PadAction>? Acted;
-
-    /// <summary>The pads on the PC now, for the bindings written into ares's settings before a game starts.</summary>
-    public IReadOnlyList<ConnectedPad> Connected => _connected;
 
     /// <summary>Starts reading. Throws DllNotFoundException when SDL3.dll is not beside the program.</summary>
-    public PadReader()
+    /// <param name="listed">Told the pads on the PC at the start and when they change, for the bindings written into
+    /// ares's settings before a game starts.</param>
+    /// <param name="acted">Told each action from any pad.</param>
+    public PadReader(Action<IReadOnlyList<ConnectedPad>> listed, Action<PadAction> acted)
     {
+        _listed = listed;
+        _acted = acted;
         NativeLibrary.Load("SDL3", typeof(PadReader).Assembly, DllImportSearchPath.AssemblyDirectory);
         _thread = new Thread(Run) { IsBackground = true, Name = "Otium pads" };
         _thread.Start();
@@ -123,6 +123,7 @@ public sealed class PadReader : IDisposable
         var open = new Dictionary<uint, IntPtr>();
         var actions = new PadActions();
         bool started = false;
+        IReadOnlyList<ConnectedPad>? connected = null;
         try
         {
             long nextList = 0;
@@ -133,7 +134,8 @@ public sealed class PadReader : IDisposable
                 long now = Environment.TickCount64;
                 if (now >= nextList)
                 {
-                    _connected = List(open);
+                    var pads = List(open);
+                    if (connected is null || !connected.SequenceEqual(pads)) _listed(connected = pads);
                     nextList = now + (open.Count > 0 ? ListEveryMs : NoPadTickMs);
                 }
                 PadState state = Read(open);
@@ -143,7 +145,7 @@ public sealed class PadReader : IDisposable
                     started = true;
                     _reset = false;
                 }
-                else foreach (PadAction a in actions.Update(state, now)) Acted?.Invoke(a);
+                else foreach (PadAction a in actions.Update(state, now)) _acted(a);
                 Thread.Sleep(open.Count > 0 ? TickMs : NoPadTickMs);
             }
         }

@@ -1,6 +1,7 @@
 # Third-party notices
 
-Spoke-Otium contains no code of other projects. It carries one list of game names, and it starts programs of their own.
+Spoke-Otium contains no code of other projects. It carries one list of game names, its release package carries SDL3, and
+it starts programs of their own.
 
 ## libretro-database (CC BY-SA 4.0)
 
@@ -9,6 +10,11 @@ https://github.com/libretro/libretro-database, at the commit named in that scrip
 CRC32 of its file, for the consoles listed in `tools/game-name-lists.txt`. libretro-database is under the Creative Commons
 Attribution-ShareAlike 4.0 licence (https://creativecommons.org/licenses/by-sa/4.0/); the names list is shared under the
 same licence.
+
+## SDL3 (zlib)
+
+`SDL3.dll` from https://github.com/libsdl-org/SDL, release 3.4.22, unchanged, reads the controllers. The release package
+carries it with its licence, `LICENSE-SDL3.txt`.
 
 ## libretro-thumbnails
 

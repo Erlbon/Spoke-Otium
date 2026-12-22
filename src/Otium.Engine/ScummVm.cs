@@ -149,6 +149,6 @@ public static class ScummVm
             WorkingDirectory = Path.GetDirectoryName(exe)!,
         };
         foreach (string argument in Arguments(game, saves, config)) info.ArgumentList.Add(argument);
-        return Process.Start(info) ?? throw new InvalidOperationException("ScummVM did not start.");
+        return Quietly.Start(info);
     }
 }

@@ -85,12 +85,26 @@ public sealed class GameLibrary
         return library;
     }
 
+    /// <summary>Takes what was learnt about the files from a file of its own; when that is missing or damaged, what the
+    /// library itself had is kept (Roda wrote it there before 22 Dec 2026), and the rest is learnt again.</summary>
+    public void LoadKnown(string file)
+    {
+        if (!File.Exists(file)) return;
+        try { Known = new(JsonSerializer.Deserialize<Dictionary<string, KnownFile>>(File.ReadAllText(file), Json) ?? [], StringComparer.OrdinalIgnoreCase); }
+        catch (JsonException) { }
+    }
+
+    /// <summary>Writes what was learnt to its own file, so Roda alone writes the library.</summary>
+    public void SaveKnown(string file) => Write(file, Known);
+
     /// <summary>Writes the library, by way of a second file, so a crash never leaves half a file.</summary>
-    public void Save(string file)
+    public void Save(string file) => Write(file, this);
+
+    static void Write<T>(string file, T content)
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(file))!);
         string temporary = file + ".new";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(this, Json));
+        File.WriteAllText(temporary, JsonSerializer.Serialize(content, Json));
         File.Move(temporary, file, overwrite: true);
     }
 

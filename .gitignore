@@ -484,3 +484,5 @@ $RECYCLE.BIN/
 # Spoke-Capio: the engine's own Packages folder is source code, not a NuGet packages folder.
 !src/Capio.Engine/Packages/
 !src/Capio.Engine/Packages/**
+
+release/
