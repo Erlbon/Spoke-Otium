@@ -14,6 +14,12 @@ works out each game's console from its file type, the marks inside a disc image 
 a list of 86,259 games made from [libretro-database](https://github.com/libretro/libretro-database) (CC BY-SA 4.0, see
 `THIRD-PARTY-NOTICES.md`; `tools/Make-GameNames.ps1` makes it again). Box covers are fetched on a yes, never shipped.
 
+It lists the music and sound effects of a ScummVM game (`GameSounds`) from the game's own files, with nothing unpacked, and
+makes the one that is asked for into a WAV file. It reads LucasArts' SCUMM version 5 and 6 games (tried with Monkey Island 1
+on CD, Monkey Island 2, Fate of Atlantis, Day of the Tentacle and Sam & Max) and The 7th Guest. Not read: sounds a game has
+only for an AdLib card or a PC speaker, and the recordings in the talking versions' voice file (`MONSTER.SOU`), where the
+effects are mixed with the voices.
+
 - `Otium.Engine` is a .NET 10 library (`net10.0-windows`, 64-bit Windows 10 and 11).
 - `otium.exe` (`Otium.Cli`) is what Roda runs. It also starts a game from the command line, for trying the engine
   without Roda.
@@ -71,7 +77,9 @@ a field without a value is left out. What went wrong without stopping the comman
 
 | Command | Standard input | Answer |
 |---|---|---|
-| `scan --library <file> --known <file> --covers <folder> [--scummvm <exe> --scummvm-config <file>]` | - | `systems` (`id`, `name`, `covers`, `nameable`, and what starts its games: `part` and `program`, or `emulator`), `emulators` (`id`, `name`, `exeNames`, `found`), `games` (`path`, `system`, `name`, `size`, `lastPlayed`, `cover`, `coverMissing`, `scummVm`, `dos`) |
+| `scan --library <file> --known <file> --covers <folder> [--scummvm <exe> --scummvm-config <file>]` | - | `systems` (`id`, `name`, `covers`, `nameable`, and what starts its games: `part` and `program`, or `emulator`), `emulators` (`id`, `name`, `exeNames`, `found`), `games` (`path`, `system`, `name`, `size`, `lastPlayed`, `cover`, `coverMissing`, `scummVm`, `dos`, and `sounds`: true when the next command can list them) |
+| `sounds --folder <game>` | - | `sounds` (`id`, `kind`: `music` or `effect`, `seconds`, the game's own `number` or `name`, and `midi`: true for notes, which need the two options below) |
+| `sound <id> --folder <game> --to <wav> [--fluidsynth <libfluidsynth-3.dll> --soundfont <sf2>]` | - | `file`: the WAV file just written, or an MP3, FLAC or WAV track the game keeps as a file of its own (an Ogg track is decoded) |
 | `covers --covers <folder>` | a list of `system` and `name`; held open while Roda waits | `fetched`, a number |
 | `system-file <file> --console <ares's name>` | - | `fits`, `keepAs` (the start of the name to keep it under), `found` (`console`, `type`) |
 | `run` | a request: `game` as `scan` gave it, `library`, `programs` (part id to its program), `saves`, `aresSettings`, `scummVmConfig`, `dosBoxConfig`, `dosProgram`, `fluidSynth`, `soundFont`, `mt32Roms`, `pads` as `pads` gave them. Then `close` closes the game, when `closes` was true | `event`: `started` (`processId`, `program`, `closes`) and, when the game is over, `ended`; or `notStarted`. Both ends carry `problems` (`text`, and `systemFile` when the console lacks its own file). The game goes on when Roda closes |

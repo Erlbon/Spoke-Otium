@@ -11,8 +11,9 @@ public static class RodaCommands
 {
     public sealed record SystemInfo(string Id, string Name, bool Covers, bool Nameable, string? Part, string? Program, string? Emulator);
     public sealed record EmulatorInfo(string Id, string Name, IReadOnlyList<string> ExeNames, string? Found);
-    public sealed record Game(string Path, string? System, string Name, long Size, DateTime? LastPlayed, string? Cover, bool CoverMissing, ScummVmGame? ScummVm, DosGame? Dos);
+    public sealed record Game(string Path, string? System, string Name, long Size, DateTime? LastPlayed, string? Cover, bool CoverMissing, ScummVmGame? ScummVm, DosGame? Dos, bool Sounds = false);
     public sealed record ScanAnswer(IReadOnlyList<SystemInfo> Systems, IReadOnlyList<EmulatorInfo> Emulators, IReadOnlyList<Game> Games);
+    public sealed record Sound(string Id, string Kind, double? Seconds, int? Number, string? Name, bool Midi);
     public sealed record CoverAsked(string System, string Name);
     public sealed record SystemFileAnswer(bool Fits, string KeepAs, SystemFileFound? Found);
     public sealed record SystemFileFound(string Console, string Type);
@@ -86,7 +87,25 @@ public static class RodaCommands
             [.. Emulators.All.Select(e => new EmulatorInfo(e.Id, e.Name, e.ExeNames, Emulators.Find(e, library)))],
             [.. games.Select(g => new Game(g.Path, g.System?.Id, g.Name, g.Size, g.LastPlayed,
                 g.System is null ? null : GameCovers.FileFor(covers, g.System, g.Name),
-                g.System?.Libretro is not null && CoverMissing(covers, g.System, g.Name), g.ScummVm, g.Dos))]);
+                g.System?.Libretro is not null && CoverMissing(covers, g.System, g.Name), g.ScummVm, g.Dos,
+                g.ScummVm is not null && GameSounds.CanRead(g.Path)))]);
+    }
+
+    public static int Sounds(string[] args)
+    {
+        string folder = Needed(Options(args), "folder");
+        using var output = Output();
+        Say(output, new { sounds = GameSounds.List(folder).Select(s => new Sound(s.Id, s.Music ? "music" : "effect", s.Seconds, s.Number, s.Name, s.Midi)) });
+        return 0;
+    }
+
+    public static int OneSound(string[] args)
+    {
+        if (args.Length == 0) throw new ArgumentException("sound needs the id of a sound.");
+        var o = Options(args[1..]);
+        using var output = Output();
+        Say(output, new { file = GameSounds.Prepare(Needed(o, "folder"), args[0], Needed(o, "to"), o.GetValueOrDefault("fluidsynth"), o.GetValueOrDefault("soundfont")) });
+        return 0;
     }
 
     static SystemInfo Info(GameSystem s)

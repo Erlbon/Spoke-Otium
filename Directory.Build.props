@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.1.0.1</Version>
+    <Version>0.1.0.2</Version>
     <Company>Spoke-Otium</Company>
     <Product>Spoke-Otium</Product>
     <Copyright>Copyright 2026 the Spoke-Otium contributors</Copyright>
