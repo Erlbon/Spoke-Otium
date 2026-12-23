@@ -27,6 +27,16 @@ A multi-system emulator, https://github.com/ares-emulator/ares, under the ISC li
 parts (see ares's own `LICENSE` and its `thirdparty` folder). Spoke-Otium starts it as a separate program and does not
 ship it; Roda fetches it from ares's own releases on the person's yes.
 
+## FluidSynth
+
+https://github.com/FluidSynth/fluidsynth, LGPL-2.1, plays a game's notes with a SoundFont. Spoke-Otium loads the copy that
+comes with DOSBox Staging, when Roda names it, and does not ship it.
+
+## ScummVM
+
+The formats of the games' sound files are facts read from ScummVM's source (https://github.com/scummvm/scummvm, GPL-3.0).
+None of its code is in here, and ScummVM itself runs as a separate program.
+
 ## The emulators for newer consoles
 
 Dolphin, PCSX2, PPSSPP, RPCS3, Cemu, melonDS, Azahar, Flycast, xemu, Xenia and shadPS4 are neither shipped nor fetched.
