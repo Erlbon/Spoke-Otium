@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using NVorbis;
 
 namespace Otium.Engine;
 
@@ -50,7 +52,12 @@ public static partial class GameSounds
     {
         object sound;
         if (ScummSounds.IndexFile(folder) is not { } index) sound = GuestSounds.Read(folder, id);
-        else if (CdTracks(folder).FirstOrDefault(t => Path.GetFileName(t.File) == id).File is { } track) return track;
+        else if (CdTracks(folder).FirstOrDefault(t => Path.GetFileName(t.File) == id).File is { } track)
+        {
+            if (!Path.GetExtension(track).Equals(".ogg", StringComparison.OrdinalIgnoreCase)) return track;
+            WriteOgg(track, wav);
+            return wav;
+        }
         else
         {
             using var scumm = new ScummSounds(index);
@@ -68,6 +75,21 @@ public static partial class GameSounds
             Wav.Write(wav, recording.Samples, recording.Rate, channels: 1, bits: 8);
         }
         return wav;
+    }
+
+    /// <summary>Windows plays an Ogg file only with a codec pack, so it is decoded here.</summary>
+    static void WriteOgg(string ogg, string wav)
+    {
+        using var reader = new VorbisReader(ogg);
+        using var samples = new MemoryStream();
+        float[] part = new float[reader.SampleRate * reader.Channels];
+        short[] whole = new short[part.Length];
+        for (int count; (count = reader.ReadSamples(part, 0, part.Length)) > 0;)
+        {
+            for (int i = 0; i < count; i++) whole[i] = (short)(Math.Clamp(part[i], -1, 1) * short.MaxValue);
+            samples.Write(MemoryMarshal.AsBytes(whole.AsSpan(0, count)));
+        }
+        Wav.Write(wav, samples.GetBuffer().AsSpan(0, (int)samples.Length), reader.SampleRate, (short)reader.Channels, bits: 16);
     }
 
     static IEnumerable<(string File, int Number)> CdTracks(string folder) =>

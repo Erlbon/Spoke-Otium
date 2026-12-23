@@ -12,6 +12,11 @@
     <InternalsVisibleTo Include="Otium.Tests" />
   </ItemGroup>
 
+  <!-- Ogg music: Windows plays it only with a codec pack -->
+  <ItemGroup>
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+  </ItemGroup>
+
   <!-- the game names from libretro-database (CC BY-SA 4.0), made by tools\Make-GameNames.ps1 -->
   <ItemGroup>
     <EmbeddedResource Include="GameNames.tsv.gz" LogicalName="Otium.Engine.GameNames.tsv.gz" />

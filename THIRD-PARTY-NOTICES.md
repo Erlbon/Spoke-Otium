@@ -1,7 +1,7 @@
 # Third-party notices
 
-Spoke-Otium contains no code of other projects. It carries one list of game names, its release package carries SDL3, and
-it starts programs of their own.
+Spoke-Otium's own source contains no code of other projects. It carries one list of game names, its release package
+carries SDL3 and NVorbis, and it starts programs of their own.
 
 ## libretro-database (CC BY-SA 4.0)
 
@@ -15,6 +15,32 @@ same licence.
 
 `SDL3.dll` from https://github.com/libsdl-org/SDL, release 3.4.22, unchanged, reads the controllers. The release package
 carries it with its licence, `LICENSE-SDL3.txt`.
+
+## NVorbis (MIT)
+
+https://github.com/NVorbis/NVorbis, release 0.10.5, unchanged, decodes the Ogg music of the games. It is inside `otium.exe`.
+
+> MIT License
+>
+> Copyright (c) 2020 Andrew Ward
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
 
 ## libretro-thumbnails
 
