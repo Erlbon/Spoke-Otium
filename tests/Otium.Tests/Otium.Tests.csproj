@@ -15,8 +15,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Otium.Engine\Otium.Engine.csproj" />
-    <ProjectReference Include="..\..\src\Otium.Cli\Otium.Cli.csproj" />
+    <!-- otium.exe brings its own .NET, which this folder does not have, so it runs from its own output folder -->
+    <ProjectReference Include="..\..\src\Otium.Cli\Otium.Cli.csproj" OutputItemType="OtiumProgram" />
   </ItemGroup>
+
+  <Target Name="NameOtiumFolder" AfterTargets="ResolveProjectReferences" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <AssemblyMetadata Include="OtiumFolder" Value="@(OtiumProgram->'%(RootDir)%(Directory)')" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <Using Include="Xunit" />

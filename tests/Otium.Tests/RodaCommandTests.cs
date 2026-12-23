@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text.Json;
 using Otium.Cli;
 using Otium.Engine;
@@ -64,7 +65,8 @@ public class RodaCommandTests : IDisposable
             aresSettings = "", scummVmConfig = "", dosBoxConfig = "",
         });
 
-        using var otium = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "otium.exe"), "run")
+        string program = typeof(RodaCommandTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OtiumFolder").Value!;
+        using var otium = Process.Start(new ProcessStartInfo(Path.Combine(program, "otium.exe"), "run")
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
         })!;
