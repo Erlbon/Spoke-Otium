@@ -5,6 +5,9 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>otium</AssemblyName>
     <RootNamespace>Otium.Cli</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Self-contained, so otium.exe runs beside Roda.exe on Roda's own runtime, on a PC without a .NET install. -->
+    <SelfContained>true</SelfContained>
   </PropertyGroup>
 
   <ItemGroup>
