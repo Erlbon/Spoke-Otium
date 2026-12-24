@@ -5,7 +5,7 @@ using Otium.Engine;
 
 namespace Otium.Cli;
 
-/// <summary>What Roda asks otium.exe for: JSON on standard output, one line per message. The README's "For Roda" names
+/// <summary>What Roda asks otium.exe for: JSON on standard output, one line per message. docs/DEVELOPING.md names
 /// every field; fields are only added.</summary>
 public static class RodaCommands
 {
@@ -178,7 +178,7 @@ public static class RodaCommands
         // it inherits can hang on that pipe
         try
         {
-            var system = GameSystems.WithId(request.Game.System) ?? throw new InvalidOperationException("Which console this game is for is not known.");
+            var system = GameSystems.WithId(request.Game.System) ?? throw new InvalidOperationException("Roda cannot tell which console this game is for.");
             if (system.Ares is null)
             {
                 var (process, program) = Start(request, system);
@@ -221,7 +221,15 @@ public static class RodaCommands
     static Problem Told(AresProblem p) => new(p.Text, p is SystemFileMissing m ? new(m.Console, m.Type) : null);
 
     static string Program(RunRequest request, string part) =>
-        request.Programs.TryGetValue(part, out string? exe) ? exe : throw new InvalidOperationException($"{part} is not on this PC.");
+        request.Programs.TryGetValue(part, out string? exe) ? exe : throw new InvalidOperationException($"{PartName(part)} is not on this PC.");
+
+    /// <summary>A part's name as the person knows it.</summary>
+    static string PartName(string part) => part switch
+    {
+        ScummVmPart => "ScummVM",
+        DosBoxPart => "DOSBox Staging",
+        _ => part,
+    };
 
     static (System.Diagnostics.Process, string) Start(RunRequest request, GameSystem system)
     {
@@ -242,7 +250,7 @@ public static class RodaCommands
             var music = new DosMusic(request.FluidSynth ? request.SoundFont : null, request.Mt32Roms, library.DosMt32.Contains(request.Game.Path));
             return (DosBox.Start(exe, dos, request.DosProgram ?? dos.Program, request.DosBoxConfig, music), exe);
         }
-        var emulator = Emulators.WithId(system.Emulator) ?? throw new InvalidOperationException($"Nothing starts {system.Name} games.");
+        var emulator = Emulators.WithId(system.Emulator) ?? throw new InvalidOperationException($"Roda has no program that starts {system.Name} games.");
         string found = Emulators.Find(emulator, library) ?? throw new InvalidOperationException($"{emulator.Name} is not on this PC.");
         return (Emulators.Start(emulator, found, request.Game.Path), found);
     }
