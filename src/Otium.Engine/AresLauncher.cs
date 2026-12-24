@@ -198,7 +198,7 @@ public static class AresLauncher
         if (window == IntPtr.Zero)
         {
             process.Kill();
-            return new(null, false, new(null, [new AresSaid("ares showed no window in time.")]));
+            return new(null, false, new(null, [new AresNoWindow()]));
         }
 
         var session = new AresSession(process, console, output);

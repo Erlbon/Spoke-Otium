@@ -8,16 +8,16 @@ static class Program
         otium play <game> --ares <ares.exe> --settings <settings.bml> [options]
             Starts the game in ares, in a window, and waits until it ends. Escape leaves the game.
             --console <name>       the console, when the file does not say (see: otium consoles)
-            --system-file <file>   a console's own system file; may be given more than once
+            --system-file <file>   a console's own system file; you can give more than one
             --saves <folder>       where saves go
-            --no-sound             as on a PC without a sound device
+            --no-sound             start without sound, as on a PC with no sound device
             --close-after <s>      close the game after this many seconds
             --keep-keys            leave the key bindings in the settings file as they are
         otium consoles             the consoles, their file types and whether they need a system file
         otium console <game>       which console a game file is for
         otium identify <file>      which console's system file a file is, by its checksum
         otium scan | covers | system-file | run | pads | sounds | sound
-            what Roda asks for, in JSON (see the README, "For Roda")
+            what Roda asks for, in JSON (see docs/DEVELOPING.md)
         Exit codes: 0 the game ran, 1 it did not start, 2 wrong command.
         """;
 
@@ -73,7 +73,7 @@ static class Program
     static int Identify(string file)
     {
         var found = AresConsoles.IdentifySystemFile(file);
-        Console.WriteLine(found is null ? "not a system file ares names" : $"{found.Console.Name}, {found.File.Type} ({found.File.Region})");
+        Console.WriteLine(found is null ? "not a system file that ares knows" : $"{found.Console.Name}, {found.File.Type} ({found.File.Region})");
         return found is null ? 1 : 0;
     }
 
