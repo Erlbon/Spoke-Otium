@@ -196,6 +196,26 @@ public class SetupTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
+    /// <summary>ares names no checksum for the Saturn's files, and picks one by the game's region.</summary>
+    [Fact]
+    public void The_newest_file_without_a_checksum_goes_to_every_Saturn_region_and_to_no_other_console()
+    {
+        string folder = Directory.CreateTempSubdirectory("otium-test-").FullName;
+        try
+        {
+            string Make(string name) { string path = Path.Combine(folder, name); File.WriteAllBytes(path, new byte[64]); return path; }
+            var start = new AresStart(AresStandIn, Make("Game.cue"), "") { Console = AresConsoles.Saturn, SystemFilePaths = [Make("Saturn - old.bin"), Make("Saturn - new.bin")] };
+
+            Assert.Empty(AresLauncher.Check(start, out _, out var files));
+            Assert.Equal(["US", "Japan", "Europe"], files.Select(f => f.File.Region));
+            Assert.All(files, f => Assert.EndsWith("new.bin", f.Path));
+
+            AresLauncher.Check(start with { Console = AresConsoles.PlayStation }, out _, out files);
+            Assert.Empty(files);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     [Fact]
     public void No_keys_leaves_the_bindings_alone()
     {

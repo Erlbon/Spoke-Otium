@@ -109,12 +109,7 @@ public sealed class AresSettingsFile
     }
 
     /// <summary>Writes the file, making its folder first: ares does not, and does not start without it.</summary>
-    public void Save(string path)
-    {
-        var folder = Path.GetDirectoryName(Path.GetFullPath(path));
-        if (folder is not null) Directory.CreateDirectory(folder);
-        File.WriteAllText(path, ToString(), new UTF8Encoding(false));
-    }
+    public void Save(string path) => WholeFile.Write(path, ToString());
 
     static void Write(Node node, int depth, StringBuilder text)
     {

@@ -74,7 +74,9 @@ public sealed class GameLibrary
     public static GameLibrary Load(string file)
     {
         if (!File.Exists(file)) return new GameLibrary();
-        var library = JsonSerializer.Deserialize<GameLibrary>(File.ReadAllText(file), Json) ?? new GameLibrary();
+        GameLibrary library;
+        try { library = JsonSerializer.Deserialize<GameLibrary>(File.ReadAllText(file), Json) ?? new GameLibrary(); }
+        catch (JsonException) { throw new InvalidOperationException($"The list of your games is damaged: {file}"); }
         // the dictionaries read from JSON compare names exactly; paths on Windows do not
         library.Named = new(library.Named, StringComparer.OrdinalIgnoreCase);
         library.Emulators = new(library.Emulators, StringComparer.OrdinalIgnoreCase);
@@ -100,13 +102,7 @@ public sealed class GameLibrary
     /// <summary>Writes the library, by way of a second file, so a crash never leaves half a file.</summary>
     public void Save(string file) => Write(file, this);
 
-    static void Write<T>(string file, T content)
-    {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(file))!);
-        string temporary = file + ".new";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(content, Json));
-        File.Move(temporary, file, overwrite: true);
-    }
+    static void Write<T>(string file, T content) => WholeFile.Write(file, JsonSerializer.Serialize(content, Json));
 
     /// <summary>Adds a folder unless it, or a folder it is in, is there already; folders inside it are dropped.</summary>
     public bool AddFolder(string folder)
@@ -120,7 +116,7 @@ public sealed class GameLibrary
 
     static string Normalise(string folder) => System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(folder));
 
-    static bool IsInside(string path, string folder) =>
+    internal static bool IsInside(string path, string folder) =>
         string.Equals(path, folder, StringComparison.OrdinalIgnoreCase)
         || path.StartsWith(System.IO.Path.EndsInDirectorySeparator(folder) ? folder : folder + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 }

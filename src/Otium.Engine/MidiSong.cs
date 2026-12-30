@@ -11,6 +11,9 @@ sealed class MidiSong
     const byte Tempo = 0x51, EndOfTrack = 0x2F, PercussionChannel = 9;
     const int DefaultTempo = 500_000;
 
+    /// <summary>No piece in these games comes near it; a damaged or made-up file could be any size.</summary>
+    const int LargestTrack = 1 << 20;
+
     readonly List<Event> _events = [];
     readonly int _ticksPerQuarter;
     int _end;
@@ -112,9 +115,12 @@ sealed class MidiSong
     {
         int start = sound.IndexOf("MThd"u8);
         if (start < 0 || !sound[(start + 14)..].StartsWith("MTrk"u8)) return null;
-        var song = new MidiSong(BinaryPrimitives.ReadInt16BigEndian(sound[(start + 12)..]));
+        short ticksPerQuarter = BinaryPrimitives.ReadInt16BigEndian(sound[(start + 12)..]);
+        if (ticksPerQuarter <= 0) return null;
+        var song = new MidiSong(ticksPerQuarter);
         int size = BinaryPrimitives.ReadInt32BigEndian(sound[(start + 18)..]);
         var track = sound[(start + 22)..];
+        if (Math.Min(size, track.Length) > LargestTrack) return null;
         var reader = new Reader(track[..Math.Min(size, track.Length)]);
         bool[] percussion = new bool[16];
         byte Program(int program) => mt32 ? Mt32ToGeneralMidi[program & 0x7F] : (byte)(program & 0x7F);
@@ -164,7 +170,9 @@ sealed class MidiSong
     {
         var song = new MidiSong(60);   // at the default tempo, 120 ticks a second
         int start = file.IndexOf("EVNT"u8) + 8;
-        var reader = new Reader(file.Slice(start, BinaryPrimitives.ReadInt32BigEndian(file[(start - 4)..])));
+        int size = BinaryPrimitives.ReadInt32BigEndian(file[(start - 4)..]);
+        if (size > LargestTrack) throw new InvalidDataException("The piece is too long.");
+        var reader = new Reader(file.Slice(start, size));
         int tick = 0;
         while (reader.More)
         {

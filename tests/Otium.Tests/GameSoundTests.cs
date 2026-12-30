@@ -66,6 +66,17 @@ public class GameSoundTests : IDisposable
     }
 
     [Fact]
+    public void A_damaged_sound_is_left_out_and_the_others_stay()
+    {
+        byte[] good = Midi(0, 0x90, 60, 100, 0x87, 0x40, 0x80, 60, 0, 0, 0xFF, 0x2F, 0), cutShort = Midi(0, 0x90, 60), noTicks = [.. good];
+        noTicks[12] = noTicks[13] = 0;
+        WriteScumm([[], .. new[] { good, cutShort, noTicks, good }.Select(m => Block("SOUN", Inner("MIDI", m)))]);
+        File.WriteAllBytes(Path.Combine(folder, "track99999999999.ogg"), new byte[64]);
+
+        Assert.Equal(["1", "4"], GameSounds.List(folder).Select(s => s.Id));
+    }
+
+    [Fact]
     public void The_older_games_own_instrument_message_becomes_a_program_volume_and_percussion_channel()
     {
         // the parts' settings as half bytes: on, priority, volume 100, pan 0, transpose, detune, bend, program 48

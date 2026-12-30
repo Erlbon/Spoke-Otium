@@ -17,18 +17,24 @@ sealed class ScummSounds : IDisposable
     readonly byte[] _directory;   // the DSOU block: a count, a room for each sound, then each sound's place in its room
     readonly Dictionary<int, (FileStream File, uint Start)> _rooms = [];
     readonly List<FileStream> _files = [];
+    long _read;
 
     /// <summary>The game's index file; null when the folder holds no such game.</summary>
     public static string? IndexFile(string folder)
     {
         byte[] tag = new byte[4];
-        foreach (string file in Directory.EnumerateFiles(folder, "*.000"))
+        try
         {
-            using var stream = File.OpenRead(file);
-            if (stream.ReadAtLeast(tag, tag.Length, throwOnEndOfStream: false) < tag.Length) continue;
-            Decode(tag);
-            if (Tag(tag) == "RNAM" && File.Exists(Path.ChangeExtension(file, ".001"))) return file;
+            foreach (string file in Directory.EnumerateFiles(folder, "*.000"))
+            {
+                using var stream = File.OpenRead(file);
+                if (stream.ReadAtLeast(tag, tag.Length, throwOnEndOfStream: false) < tag.Length) continue;
+                Decode(tag);
+                if (Tag(tag) == "RNAM" && File.Exists(Path.ChangeExtension(file, ".001"))) return file;
+            }
         }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         return null;
     }
 
@@ -53,17 +59,19 @@ sealed class ScummSounds : IDisposable
 
     public IReadOnlyList<GameSound> List(double shortestMusic)
     {
-        var sounds = new List<GameSound>();
         int count = BinaryPrimitives.ReadUInt16LittleEndian(_directory);
-        for (int number = 1; number < count; number++)
-        {
-            object? sound = Read(number);
-            if (sound is null) continue;
-            double seconds = sound is MidiSong song ? song.Seconds : ((Recording)sound).Seconds;
-            sounds.Add(new GameSound(number.ToString(CultureInfo.InvariantCulture), sound is MidiSong && seconds >= shortestMusic,
-                Math.Round(seconds, 1), number, null, sound is MidiSong));
-        }
-        return sounds;
+        long most = 4 * _files.Sum(f => f.Length);   // a damaged index can name the same bytes over and over
+        return
+        [
+            .. GameSounds.Readable(Enumerable.Range(1, Math.Max(0, count - 1)).TakeWhile(_ => _read <= most), number =>
+            {
+                object? sound = Read(number);
+                if (sound is null) return null;
+                double seconds = sound is MidiSong song ? song.Seconds : ((Recording)sound).Seconds;
+                return new GameSound(number.ToString(CultureInfo.InvariantCulture), sound is MidiSong && seconds >= shortestMusic,
+                    Math.Round(seconds, 1), number, null, sound is MidiSong);
+            }),
+        ];
     }
 
     public object Read(string id) =>
@@ -77,6 +85,7 @@ sealed class ScummSounds : IDisposable
         if (number < 0 || number >= count || !_rooms.TryGetValue(_directory[2 + number], out var room)) return null;
         uint place = BinaryPrimitives.ReadUInt32LittleEndian(_directory.AsSpan(2 + count + 4 * number));
         byte[] body = Block(room.File, room.Start + place, "SOUN");
+        _read += body.Length;
         if (body.Length < Header) return null;
 
         if (Tag(body) == "MIDI") return MidiSong.FromScumm(body, mt32: false);

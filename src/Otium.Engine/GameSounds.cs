@@ -40,10 +40,21 @@ public static partial class GameSounds
     static IEnumerable<GameSound> All(string folder)
     {
         if (ScummSounds.IndexFile(folder) is not { } index) return GuestSounds.List(folder);
-        var tracks = CdTracks(folder)
-            .Select(t => new GameSound(Path.GetFileName(t.File), true, OggSeconds(t.File), t.Number, null, false));
+        var tracks = Readable(CdTracks(folder), t => new GameSound(Path.GetFileName(t.File), true, OggSeconds(t.File), t.Number, null, false));
         using var scumm = new ScummSounds(index);
         return [.. tracks, .. scumm.List(ShortestMusic)];
+    }
+
+    /// <summary>The sounds that can be read; a damaged one is left out, so it does not take the others with it.</summary>
+    internal static IEnumerable<GameSound> Readable<T>(IEnumerable<T> items, Func<T, GameSound?> read)
+    {
+        foreach (T item in items)
+        {
+            GameSound? sound;
+            try { sound = read(item); }
+            catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException or InvalidDataException or IOException or UnauthorizedAccessException) { continue; }
+            if (sound is { Seconds: null or (>= 0 and < double.PositiveInfinity) }) yield return sound;
+        }
     }
 
     /// <summary>The file to play: a recording the game keeps as a file of its own, or <paramref name="wav"/>, written now.</summary>
@@ -94,7 +105,8 @@ public static partial class GameSounds
 
     static IEnumerable<(string File, int Number)> CdTracks(string folder) =>
         Directory.EnumerateFiles(folder).Select(f => (File: f, Match: CdTrack().Match(Path.GetFileName(f))))
-            .Where(f => f.Match.Success).Select(f => (f.File, Number: int.Parse(f.Match.Groups[1].Value))).OrderBy(f => f.Number);
+            .Where(f => f.Match.Success).Select(f => (f.File, Number: int.TryParse(f.Match.Groups[1].Value, out int number) ? number : 0))
+            .Where(f => f.Number > 0).OrderBy(f => f.Number);
 
     /// <summary>An Ogg Vorbis file's length: its last page's position over its first page's rate; null for another file.</summary>
     static double? OggSeconds(string file)

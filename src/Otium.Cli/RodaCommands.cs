@@ -39,9 +39,12 @@ public static class RodaCommands
 
     static void Say(TextWriter output, object message) => output.WriteLine(JsonSerializer.Serialize(message, Json));
 
-    static T Request<T>(TextReader input) =>
-        JsonSerializer.Deserialize<T>(input.ReadLine() ?? throw new ArgumentException("The request is read from standard input."), Json)
-        ?? throw new ArgumentException("The request is empty.");
+    static T Request<T>(TextReader input)
+    {
+        string line = input.ReadLine() ?? throw new ArgumentException("The request is read from standard input.");
+        try { return JsonSerializer.Deserialize<T>(line, Json) ?? throw new ArgumentException("The request is empty."); }
+        catch (JsonException e) { throw new ArgumentException($"The request could not be read: {e.Message}"); }
+    }
 
     static Dictionary<string, string> Options(string[] args)
     {
@@ -78,7 +81,7 @@ public static class RodaCommands
                 return [];
             }
         };
-        var games = GameScanner.Scan(library, default, detect);
+        var games = GameScanner.Scan(library, default, detect, Console.Error.WriteLine);
         try { library.SaveKnown(knownFile); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"What was learnt could not be kept: {e.Message}"); }
 
@@ -118,7 +121,7 @@ public static class RodaCommands
     }
 
     static bool CoverMissing(string covers, GameSystem system, string name) =>
-        !File.Exists(GameCovers.FileFor(covers, system, name)) && !GameCovers.TriedBefore(covers, system, name);
+        !GameCovers.IsThere(covers, system, name) && !GameCovers.TriedBefore(covers, system, name);
 
     public static async Task<int> Covers(string[] args)
     {
@@ -155,12 +158,13 @@ public static class RodaCommands
         return 0;
     }
 
-    /// <summary>A file fits when its checksum is one ares names for the console, or when ares names no checksum for it.</summary>
+    /// <summary>A file fits when its checksum is one ares names for the console. For a console ares names no checksum for,
+    /// any file fits that is not another console's.</summary>
     public static SystemFileAnswer SystemFile(string file, AresConsole console)
     {
         var found = AresConsoles.IdentifySystemFile(file);
         bool checkable = console.SystemFiles.Any(f => f.Sha256 is not null);
-        return new(!checkable || found?.Console == console, console.SettingsName, found is null ? null : new(found.Console.Name, found.File.Type));
+        return new(checkable ? found?.Console == console : found is null, console.SettingsName, found is null ? null : new(found.Console.Name, found.File.Type));
     }
 
     public static async Task<int> Run()
@@ -181,7 +185,12 @@ public static class RodaCommands
             var system = GameSystems.WithId(request.Game.System) ?? throw new InvalidOperationException("Roda cannot tell which console this game is for.");
             if (system.Ares is null)
             {
-                var (process, program) = Start(request, system);
+                var (process, program, name) = Start(request, system);
+                if (await FailsAtOnce(process))
+                {
+                    Tell(new("notStarted", Problems: [new($"{name} closed before the game started. Error code: 0x{process.ExitCode:X8}.")]));
+                    return 1;
+                }
                 Tell(new("started", process.Id, program, false));
                 await process.WaitForExitAsync();
                 Tell(new("ended", Problems: []));
@@ -218,6 +227,20 @@ public static class RodaCommands
         }
     }
 
+    /// <summary>True when the program ends with an error before it shows a window. One that shows none is taken to run
+    /// after three seconds.</summary>
+    static async Task<bool> FailsAtOnce(System.Diagnostics.Process process)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (!process.HasExited && watch.Elapsed < TimeSpan.FromSeconds(3))
+        {
+            process.Refresh();
+            if (process.MainWindowHandle != IntPtr.Zero) return false;
+            await Task.Delay(100);
+        }
+        return process.HasExited && process.ExitCode != 0;
+    }
+
     static Problem Told(AresProblem p) => new(p.Text, p is SystemFileMissing m ? new(m.Console, m.Type) : null);
 
     static string Program(RunRequest request, string part) =>
@@ -231,7 +254,7 @@ public static class RodaCommands
         _ => part,
     };
 
-    static (System.Diagnostics.Process, string) Start(RunRequest request, GameSystem system)
+    static (System.Diagnostics.Process Process, string Program, string Name) Start(RunRequest request, GameSystem system)
     {
         var library = GameLibrary.Load(request.Library);
         if (request.Game.ScummVm is { } scummVmGame)
@@ -242,17 +265,19 @@ public static class RodaCommands
             {
                 Console.Error.WriteLine($"ScummVM plays with the music its settings file had: {e.Message}");
             }
-            return (ScummVm.Start(exe, scummVmGame, Path.Combine(request.Saves, "ScummVM"), request.ScummVmConfig), exe);
+            return (ScummVm.Start(exe, scummVmGame, Path.Combine(request.Saves, "ScummVM"), request.ScummVmConfig), exe, PartName(ScummVmPart));
         }
         if (request.Game.Dos is { } dos)
         {
             string exe = Program(request, DosBoxPart);
             var music = new DosMusic(request.FluidSynth ? request.SoundFont : null, request.Mt32Roms, library.DosMt32.Contains(request.Game.Path));
-            return (DosBox.Start(exe, dos, request.DosProgram ?? dos.Program, request.DosBoxConfig, music), exe);
+            string? program = request.DosProgram ?? dos.Program;
+            bool chosen = program is not null && library.DosPrograms.GetValueOrDefault(dos.Folder) == program;
+            return (DosBox.Start(exe, dos, program, request.DosBoxConfig, music, chosen), exe, PartName(DosBoxPart));
         }
         var emulator = Emulators.WithId(system.Emulator) ?? throw new InvalidOperationException($"Roda has no program that starts {system.Name} games.");
         string found = Emulators.Find(emulator, library) ?? throw new InvalidOperationException($"{emulator.Name} is not on this PC.");
-        return (Emulators.Start(emulator, found, request.Game.Path), found);
+        return (Emulators.Start(emulator, found, request.Game.Path), found, emulator.Name);
     }
 
     public static int Pads()
