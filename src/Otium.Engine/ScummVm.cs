@@ -57,6 +57,7 @@ public static class ScummVm
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
             WorkingDirectory = Path.GetDirectoryName(exe)!,
         };
         foreach (string argument in new[] { "--config=" + config, "--detect", "--recursive", "--path=" + folder }) info.ArgumentList.Add(argument);
@@ -132,10 +133,9 @@ public static class ScummVm
     /// <summary>Writes the music lines into ScummVM's settings file, making the file when it is not there yet.</summary>
     public static void WriteMusic(string config, ScummVmMusic music)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(config)!);
         string before = File.Exists(config) ? File.ReadAllText(config) : "";
         string after = WithMusic(before, music);
-        if (after != before) File.WriteAllText(config, after);
+        if (after != before) WholeFile.Write(config, after);
     }
 
     /// <summary>Starts the game in ScummVM. The process is ScummVM's.</summary>

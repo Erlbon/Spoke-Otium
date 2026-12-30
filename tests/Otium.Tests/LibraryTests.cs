@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using System.Net;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Otium.Engine;
 
@@ -395,14 +399,142 @@ public class LibraryTests : IDisposable
         Assert.Equal(Path.Combine(game, "GAME.EXE"), entry.Dos!.Program);
         Assert.Equal([Path.Combine(game, "SETUP.EXE")], entry.Dos.Setups);
         Assert.Equal(Path.Combine(game, "GAME.CUE"), entry.Dos.CdImage);
-        Assert.Equal(["--noprimaryconf", "--nolocalconf", "--set", "fullscreen=off", "--conf", "r.conf", "-c", $"mount c \"{game}\"",
-            "-c", $"imgmount d \"{entry.Dos.CdImage}\" -t cdrom", "-c", "c:", "-c", "GAME.EXE", "--exit"], DosBox.Arguments(entry.Dos, entry.Dos.Program, "r.conf"));
+        Assert.Equal(["--noprimaryconf", "--nolocalconf", "--set", "fullscreen=off", "--conf", "r.conf", "--conf", "r.start.conf", "--exit"],
+            DosBox.Arguments(entry.Dos, entry.Dos.Program, "r.conf"));
+        Assert.Equal(["mount c .", "imgmount d \"GAME.CUE\" -t cdrom", "c:", "GAME.EXE"], Commands(entry.Dos, entry.Dos.Program));
 
-        // a game's own dosbox.conf comes after Roda's; when it starts the game itself, it does, but not for its setup
+        // a game's own dosbox.conf comes after Roda's; when it starts the game itself, it does, but not for its setup or
+        // for the program the person chose
         Write("DOS\\My Game\\dosbox.conf", Encoding.ASCII.GetBytes("[cpu]\ncpu_cycles = 3000\n[autoexec]\nmount c .\nc:\ngame\n"));
         string own = Path.Combine(game, "dosbox.conf");
         Assert.Equal(["--noprimaryconf", "--nolocalconf", "--set", "fullscreen=off", "--conf", "r.conf", "--conf", own], DosBox.Arguments(entry.Dos, entry.Dos.Program, "r.conf"));
-        Assert.Contains("--noautoexec", DosBox.Arguments(entry.Dos, entry.Dos.Setups[0], "r.conf"));
+        Assert.Equal("r.start.conf", DosBox.Arguments(entry.Dos, entry.Dos.Setups[0], "r.conf")[^2]);
+        Assert.Equal("r.start.conf", DosBox.Arguments(entry.Dos, entry.Dos.Program, "r.conf", chosen: true)[^2]);
+    }
+
+    static string[] Commands(DosGame game, string? program) =>
+        DosBox.StartCommands(game, program).Split("\r\n", StringSplitOptions.RemoveEmptyEntries).SkipWhile(l => l != "[autoexec]").Skip(1).ToArray();
+
+    [Fact]
+    public void Names_that_DOS_cannot_write_still_start_the_game()
+    {
+        string quest = Path.GetDirectoryName(Write("King's 100% Quest\\CHESS SYSTEM TAL.EXE", new byte[4]))!;
+        string second = Write("King's 100% Quest\\CHESS SYSTEM TWO.EXE", new byte[4]), batch = Write("King's 100% Quest\\GO%.BAT", new byte[4]);
+        var game = new DosGame(quest, null, [], Write("King's 100% Quest\\CD\\Bob's 5%.cue", new byte[4]), null);
+
+        Assert.Equal(["mount c .", "imgmount d \"CD\\Bob's 5%%.cue\" -t cdrom", "c:", "CHESSS~2.EXE"], Commands(game, second));
+        Assert.Equal("call GO%%.BAT", Commands(game, batch)[^1]);
+    }
+
+    [Fact]
+    public void A_file_the_person_may_not_read_does_not_stop_the_scan()
+    {
+        string[] closed = [Write("a/Bad.cue", new byte[4]), Write("b/Ps3/PS3_GAME/PARAM.SFO", new byte[4]), Write("c/Bad.gb", new byte[4])];
+        Write("Good.nes", new byte[64]);
+        var rule = new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null), FileSystemRights.ReadData, AccessControlType.Deny);
+        foreach (string file in closed)
+        {
+            var access = new FileInfo(file).GetAccessControl();
+            access.AddAccessRule(rule);
+            new FileInfo(file).SetAccessControl(access);
+        }
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+
+        Assert.Contains("Good", GameScanner.Scan(library).Select(g => g.Name));
+    }
+
+    [Fact]
+    public void A_folder_link_that_points_back_is_not_followed()
+    {
+        string game = Path.GetDirectoryName(Write("DOS\\Loop\\GAME.EXE", new byte[64]))!;
+        using (var link = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{game}\\again\" \"{game}\"") { CreateNoWindow = true })!) link.WaitForExit();
+        Assert.True(Directory.Exists(Path.Combine(game, "again")));
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+
+        Assert.Equal(64, Assert.Single(GameScanner.Scan(library)).Size);
+        Directory.Delete(Path.Combine(game, "again"));
+    }
+
+    [Fact]
+    public void A_DOS_game_at_the_top_of_the_library_folder_does_not_hide_the_games_below()
+    {
+        string program = Write("PYRAMID.EXE", new byte[43784]);   // in libretro's DOS list at that size
+        var library = new GameLibrary();
+        library.AddFolder(folder);
+        library.Known[program] = new() { Size = 43784, Written = new FileInfo(program).LastWriteTimeUtc.Ticks, System = "dos", Name = "Pyramid" };
+        Write("DATA\\CD.iso", new byte[64]);
+        Assert.Equal(["Pyramid"], GameScanner.Scan(library).Select(g => g.Name));
+
+        Write("Nintendo\\Good.nes", new byte[64]);
+        var games = GameScanner.Scan(library);
+        Assert.Contains("Good", games.Select(g => g.Name));
+        Assert.Equal(43784, games.Single(g => g.Name == "Pyramid").Size);
+    }
+
+    [Fact]
+    public void What_was_learnt_stays_while_the_folder_is_away()
+    {
+        string file = Write("drive\\Good.nes", new byte[64]), drive = Path.GetDirectoryName(file)!;
+        var library = new GameLibrary();
+        library.AddFolder(drive);
+        GameScanner.Scan(library);
+
+        Directory.Move(drive, drive + "-away");
+        GameScanner.Scan(library);
+        Assert.Contains(file, library.Known.Keys);
+
+        Directory.CreateDirectory(drive);
+        GameScanner.Scan(library);
+        Assert.Empty(library.Known);
+    }
+
+    [Fact]
+    public void A_second_game_with_the_same_console_and_file_name_gets_its_own_saves()
+    {
+        string first = Write("USA\\Game.sfc", new byte[4]), second = Write("Japan\\Game.sfc", new byte[4]), saves = Path.Combine(folder, "Saves");
+        var console = AresConsoles.SuperFamicom;
+        string other = Path.Combine(saves, "Same name 2");
+
+        Assert.Equal(saves, SaveFolders.For(saves, console, first));
+        Assert.Equal(other, SaveFolders.For(saves, console, second));
+        Assert.Equal(saves, SaveFolders.For(saves, AresConsoles.Famicom, second));
+        Assert.Equal(saves, SaveFolders.For(saves, console, first));
+
+        string moved = Path.Combine(folder, "Game.sfc");   // the game keeps its saves when it is moved
+        File.Move(second, moved);
+        Assert.Equal(other, SaveFolders.For(saves, console, moved));
+    }
+
+    sealed class Answers(Func<string, byte[]?> give) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation) =>
+            Task.FromResult(give(request.RequestUri!.AbsoluteUri) is { } bytes
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) } : new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+
+    [Fact]
+    public async Task A_cover_that_is_a_link_is_fetched_from_where_it_points()
+    {
+        byte[] picture = [0x89, .. "PNG\r\n"u8, 0x1A, 0x0A, 1, 2, 3];
+        using var client = new HttpClient(new Answers(address => Path.GetFileName(address) switch
+        {
+            "Game%20%28Europe%29.png" => "Game (USA).png"u8.ToArray(),
+            "Game%20%28USA%29.png" => picture,
+            "Page.png" => new byte[5000],
+            _ => null,
+        }));
+        string file = GameCovers.FileFor(folder, GameSystems.GameBoy, "Game (Europe)");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "Game (USA).png");   // as Otium 0.1.0.2 kept it
+        Assert.False(GameCovers.IsThere(folder, GameSystems.GameBoy, "Game (Europe)"));
+
+        Assert.True(await GameCovers.FetchAsync(client, folder, GameSystems.GameBoy, "Game (Europe)"));
+        Assert.Equal(picture, File.ReadAllBytes(file));
+        Assert.True(GameCovers.IsThere(folder, GameSystems.GameBoy, "Game (Europe)"));
+        Assert.False(await GameCovers.FetchAsync(client, folder, GameSystems.GameBoy, "Page"));
+        Assert.True(GameCovers.TriedBefore(folder, GameSystems.GameBoy, "Page"));
     }
 
     [Fact]
@@ -428,7 +560,8 @@ public class LibraryTests : IDisposable
         Assert.Equal(["Booter", "Pyramid"], games.Select(g => g.Name));
         Assert.All(games, g => Assert.Same(GameSystems.Dos, g.System));
         var pyramid = games.Single(g => g.Path == disk).Dos!;
-        Assert.Equal(["-c", $"imgmount a \"{disk}\" -t floppy", "-c", "a:", "-c", "dir /w"], DosBox.Arguments(pyramid, null, "r.conf").Skip(6));
+        Assert.Equal(["--conf", "r.start.conf"], DosBox.Arguments(pyramid, null, "r.conf").Skip(6));
+        Assert.Equal(["imgmount a \"Pyramid.ima\" -t floppy", "a:", "dir /w"], Commands(pyramid, null));
         Assert.Equal([booter], DosBox.Arguments(games.Single(g => g.Path == booter).Dos!, null, "r.conf").Skip(6));
     }
 

@@ -38,6 +38,18 @@ public static class GameCovers
     /// <summary>True when the cover was asked for before and libretro had none.</summary>
     public static bool TriedBefore(string coversFolder, GameSystem system, string name) => File.Exists(NoneFile(coversFolder, system, name));
 
+    /// <summary>True when the cover is there. A small file that is no picture is a link's text, kept by Otium 0.1.0.2 and
+    /// older; it is fetched again.</summary>
+    public static bool IsThere(string coversFolder, GameSystem system, string name)
+    {
+        var file = new FileInfo(FileFor(coversFolder, system, name));
+        return file.Exists && (file.Length > LongestLink || IsPicture(File.ReadAllBytes(file.FullName)));
+    }
+
+    const int LongestLink = 1024;
+
+    static bool IsPicture(ReadOnlySpan<byte> bytes) => bytes is [0x89, (byte)'P', (byte)'N', (byte)'G', ..];
+
     /// <summary>
     /// Fetches the cover into <see cref="FileFor"/>. True when one was fetched; false when libretro has none (noted, so it
     /// is not asked for again). A network failure throws, and the next try asks again.
@@ -48,17 +60,31 @@ public static class GameCovers
         if (address is null) return false;
         string file = FileFor(coversFolder, system, name);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        using var response = await client.GetAsync(address, cancellation);
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        byte[]? cover = await ReadAsync(client, address, cancellation);
+        // where two games share a cover, the collection holds a link, which GitHub gives as the other file's name
+        if (cover is { Length: <= LongestLink } && !IsPicture(cover))
+        {
+            string other = System.Text.Encoding.UTF8.GetString(cover).Trim();
+            cover = await ReadAsync(client, new Uri(address, string.Join('/', other.TrimStart('/').Split('/').Select(Uri.EscapeDataString))), cancellation);
+        }
+        if (cover is null || !IsPicture(cover))
         {
             await File.WriteAllTextAsync(NoneFile(coversFolder, system, name), address.ToString(), cancellation);
             return false;
         }
-        response.EnsureSuccessStatusCode();
         string temporary = file + ".part";
-        await using (var output = File.Create(temporary)) await response.Content.CopyToAsync(output, cancellation);
+        await File.WriteAllBytesAsync(temporary, cover, cancellation);
         File.Move(temporary, file, overwrite: true);
         return true;
+    }
+
+    /// <summary>What is at the address; null when there is nothing.</summary>
+    static async Task<byte[]?> ReadAsync(HttpClient client, Uri address, CancellationToken cancellation)
+    {
+        using var response = await client.GetAsync(address, cancellation);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsByteArrayAsync(cancellation);
     }
 
     static string SafeFileName(string name)

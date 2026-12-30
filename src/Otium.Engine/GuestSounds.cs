@@ -11,6 +11,7 @@ static class GuestSounds
 {
     const string Music = "XMI", Recordings = "GAMWAV";
     const int EntrySize = 20, NameSize = 12, RecordingRate = 22050;
+    const int LongestRecording = RecordingRate * 60 * 60;
 
     public static bool IsIn(string folder) => HasPair(folder, Music) && HasPair(folder, Recordings);
 
@@ -19,9 +20,9 @@ static class GuestSounds
     public static IReadOnlyList<GameSound> List(string folder) =>
     [
         // agu* is the same music for an AdLib card, ini_* only sets up the instruments
-        .. Entries(folder, Music).Where(e => e.Name.StartsWith("gu", StringComparison.OrdinalIgnoreCase))
-            .Select(e => Sound(e.Name, true, MidiSong.FromXmi(e.Bytes.Span).Seconds)),
-        .. Entries(folder, Recordings).Select(e => Sound(e.Name, false, Recorded(e.Bytes.Span).Seconds)),
+        .. GameSounds.Readable(Entries(folder, Music).Where(e => e.Name.StartsWith("gu", StringComparison.OrdinalIgnoreCase)),
+            e => Sound(e.Name, true, MidiSong.FromXmi(e.Bytes.Span).Seconds)),
+        .. GameSounds.Readable(Entries(folder, Recordings), e => Sound(e.Name, false, Recorded(e.Bytes.Span).Seconds)),
     ];
 
     static GameSound Sound(string name, bool music, double seconds) =>
@@ -38,10 +39,13 @@ static class GuestSounds
     {
         byte[] index = File.ReadAllBytes(Path.Combine(folder, pair + ".RL")), data = File.ReadAllBytes(Path.Combine(folder, pair + ".GJD"));
         var entries = new List<(string, Memory<byte>)>();
+        long left = 4L * data.Length;   // a damaged index can name the same bytes over and over
         for (int at = 0; at + EntrySize <= index.Length; at += EntrySize)
         {
             int start = BinaryPrimitives.ReadInt32LittleEndian(index.AsSpan(at + NameSize));
             int size = BinaryPrimitives.ReadInt32LittleEndian(index.AsSpan(at + NameSize + 4));
+            if (start < 0 || size < 0 || (long)start + size > data.Length) continue;
+            if ((left -= size) < 0) break;
             entries.Add((Encoding.Latin1.GetString(index, at, NameSize).Split('\0')[0], data.AsMemory(start, size)));
         }
         return entries;
@@ -78,6 +82,7 @@ static class GuestSounds
         int start = output.Count, at = 0;
         while (at < packed.Length)
         {
+            if (output.Count > LongestRecording) throw new InvalidDataException("The recording is too long.");
             int flags = packed[at++];
             for (int i = 0; i < 8 && at < packed.Length; i++, flags >>= 1)
             {

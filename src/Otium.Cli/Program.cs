@@ -43,6 +43,11 @@ static class Program
             };
         }
         catch (ArgumentException e) { return Wrong(e.Message); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or IndexOutOfRangeException)
+        {
+            Console.Error.WriteLine(e.Message);
+            return 1;
+        }
     }
 
     static int Wrong(string message)

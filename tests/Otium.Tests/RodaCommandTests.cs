@@ -48,14 +48,32 @@ public class RodaCommandTests : IDisposable
         Assert.Equal("GameBoyAdvance", answer.KeepAs);
     }
 
-    /// <summary>A program that writes to standard output stands in for the emulator: its words must not reach Roda.</summary>
     [Fact]
-    public void Run_tells_the_start_and_the_end_and_nothing_the_program_said()
+    public void Any_file_fits_the_Saturn_unless_it_is_another_consoles()
+    {
+        string file = Path.Combine(folder, "saturn.bin");
+        File.WriteAllBytes(file, new byte[64]);
+        Assert.True(RodaCommands.SystemFile(file, AresConsoles.Saturn).Fits);
+    }
+
+    [Fact]
+    public void A_damaged_library_is_said_in_words()
+    {
+        string file = Path.Combine(folder, "library.json");
+        File.WriteAllText(file, "{ half");
+        Assert.Contains("damaged", Assert.Throws<InvalidOperationException>(() => GameLibrary.Load(file)).Message);
+    }
+
+    /// <summary>A program that writes to standard output stands in for the emulator: its words must not reach Roda.</summary>
+    [Theory]
+    [InlineData("@echo words of its own\r\n", "started", "ended")]
+    [InlineData("@exit 3\r\n", "notStarted")]
+    public void Run_tells_how_it_went_and_nothing_the_program_said(string emulatorDoes, params string[] told)
     {
         string game = Path.Combine(folder, "games", "disc.iso"), libraryFile = Path.Combine(folder, "library.json");
         File.WriteAllText(game, "");
         string emulator = Path.Combine(folder, "pcsx2.cmd");
-        File.WriteAllText(emulator, "@echo words of its own\r\n");
+        File.WriteAllText(emulator, emulatorDoes);
         var library = new GameLibrary();
         library.Emulators["pcsx2"] = emulator;
         library.Save(libraryFile);
@@ -73,6 +91,6 @@ public class RodaCommandTests : IDisposable
         otium.StandardInput.WriteLine(request);
         string[] lines = otium.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
-        Assert.Equal(["started", "ended"], lines.Select(l => JsonDocument.Parse(l).RootElement.GetProperty("event").GetString()));
+        Assert.Equal(told, lines.Select(l => JsonDocument.Parse(l).RootElement.GetProperty("event").GetString()));
     }
 }

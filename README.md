@@ -48,6 +48,8 @@ Otium looks through the folders you choose. It finds the console from the file t
 of the folder. If it cannot find the console, Roda asks you.
 
 The names come from a list of 86,259 games. Roda downloads the box covers only when you say yes.
+Otium then asks GitHub for each cover by the name of the game. For a game that is not in the list, that is the name of
+your file.
 
 Otium can also list the music and sound effects of some ScummVM games, and save one as a sound file.
 

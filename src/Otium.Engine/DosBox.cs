@@ -87,24 +87,22 @@ public static class DosBox
     /// does not have the file.</summary>
     static string? ListedName(string file, GameLibrary library)
     {
-        FileInfo info;
-        try { info = new FileInfo(file); }
-        catch (IOException) { return null; }
-        if (!GameNames.MayBeDos(file, info.Length)) return null;
-        long written = info.LastWriteTimeUtc.Ticks;
-        if (!library.Known.TryGetValue(file, out var known) || known.Size != info.Length || known.Written != written)
+        try
         {
-            known = new GameLibrary.KnownFile { Size = info.Length, Written = written, System = GameSystems.Dos.Id };
-            try
+            var info = new FileInfo(file);
+            if (!GameNames.MayBeDos(file, info.Length)) return null;
+            long written = info.LastWriteTimeUtc.Ticks;
+            if (!library.Known.TryGetValue(file, out var known) || known.Size != info.Length || known.Written != written)
             {
+                known = new GameLibrary.KnownFile { Size = info.Length, Written = written, System = GameSystems.Dos.Id };
                 known.Crc = GameNames.Checksums(file)[0];
                 known.Name = GameNames.Lookup(GameSystems.Dos, known.Crc.Value);
+                library.Known[file] = known;
             }
-            catch (IOException) { return null; }
-            catch (UnauthorizedAccessException) { return null; }
-            library.Known[file] = known;
+            return known.Name;
         }
-        return known.Name;
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     static bool IsProgram(string file) => ProgramTypes.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
@@ -191,9 +189,10 @@ public static class DosBox
 
     /// <summary>
     /// DOSBox Staging's command line for the game, or for one of its programs (its setup, 3673A). Roda's settings come
-    /// first, then the game's own dosbox.conf (3675A); when that file starts the game itself (its [autoexec]), it does.
+    /// first, then the game's own dosbox.conf (3675A); when that file starts the game itself (its [autoexec]), it does,
+    /// unless the person chose the program (<paramref name="chosen"/>). Else <see cref="StartFile"/> comes last.
     /// </summary>
-    public static IReadOnlyList<string> Arguments(DosGame game, string? program, string config)
+    public static IReadOnlyList<string> Arguments(DosGame game, string? program, string config, bool chosen = false)
     {
         // --set comes after every config file, so a game's own dosbox.conf cannot turn full screen on (Roda's 3706A)
         var a = new List<string> { "--noprimaryconf", "--nolocalconf", "--set", "fullscreen=off", "--conf", config };
@@ -201,25 +200,81 @@ public static class DosBox
         {
             var sector = new byte[512];
             using (var stream = File.OpenRead(floppy)) stream.ReadAtLeast(sector, sector.Length, throwOnEndOfStream: false);
-            if (!HasDosFormat(sector)) { a.Add(floppy); return a; }
-            a.AddRange(["-c", $"imgmount a \"{floppy}\" -t floppy", "-c", "a:", "-c", "dir /w"]);
+            if (HasDosFormat(sector)) a.AddRange(["--conf", StartFile(config)]);
+            else a.Add(InBatch(floppy));
             return a;
         }
         string own = Path.Combine(game.Folder, "dosbox.conf");
         if (File.Exists(own))
         {
             a.AddRange(["--conf", own]);
-            if (HasAutoexec(own))
-            {
-                if (program == game.Program) return a;
-                a.Add("--noautoexec");
-            }
+            if (HasAutoexec(own) && program == game.Program && !chosen) return a;
         }
-        if (program is null) return a;
-        a.AddRange(["-c", $"mount c \"{Path.GetDirectoryName(program)}\""]);
-        if (game.CdImage is string cd) a.AddRange(["-c", $"imgmount d \"{cd}\" -t cdrom"]);
-        a.AddRange(["-c", "c:", "-c", Path.GetFileName(program), "--exit"]);
+        if (program is not null) a.AddRange(["--conf", StartFile(config), "--exit"]);
         return a;
+    }
+
+    /// <summary>The settings file with the DOS commands that start the game, beside Roda's settings file. They are not
+    /// given with -c, because DOSBox turns an apostrophe there into a quotation mark.</summary>
+    static string StartFile(string config) => Path.ChangeExtension(config, ".start.conf");
+
+    /// <summary>What <see cref="StartFile"/> holds. DOSBox runs in <see cref="StartFolder"/>, so no command names a
+    /// folder above it, whose name DOS may not be able to write.</summary>
+    public static string StartCommands(DosGame game, string? program)
+    {
+        var lines = new List<string> { "[dosbox]", "autoexec_section = overwrite", "", "[autoexec]" };
+        if (game.Floppy is string floppy) lines.AddRange([$"imgmount a \"{InBatch(Path.GetFileName(floppy))}\" -t floppy", "a:", "dir /w"]);
+        else if (program is not null)
+        {
+            lines.Add("mount c .");
+            if (game.CdImage is string cd) lines.Add($"imgmount d \"{InBatch(Path.GetRelativePath(StartFolder(game, program), cd))}\" -t cdrom");
+            // without "call", DOS does not come back from a .bat to the exit after it
+            bool batch = Path.GetExtension(program).Equals(".bat", StringComparison.OrdinalIgnoreCase);
+            lines.AddRange(["c:", (batch ? "call " : "") + InBatch(ShortName(program))]);
+        }
+        return string.Join("\r\n", lines) + "\r\n";
+    }
+
+    static string StartFolder(DosGame game, string? program) => Path.GetDirectoryName(program) ?? game.Folder;
+
+    /// <summary>DOSBox runs the commands as a batch file, where a percent sign is written twice.</summary>
+    static string InBatch(string text) => text.Replace("%", "%%");
+
+    /// <summary>
+    /// The name DOS knows a program by: its own when it has at most 8 letters, else the first letters, "~" and a number,
+    /// as DOSBox Staging makes it (0.83.1, src/dos/drive_cache.cpp). The number counts the names in the folder that begin
+    /// the same, in the order Windows gives them.
+    /// </summary>
+    public static string ShortName(string program)
+    {
+        string own = Path.GetFileName(program);
+        if (!IsLong(own)) return own;
+        var made = new List<(string Start, int Number)>();
+        foreach (string entry in Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(program)!).Select(e => Path.GetFileName(e)!).Where(IsLong))
+        {
+            string name = entry.Replace(" ", "").ToUpperInvariant();
+            if (name.LastIndexOf('.') > 0) name = name.TrimStart('.');
+            string stem = name.Split('.')[0];
+            int number = made.LastOrDefault(m => SameStart(stem, m.Start, m.Number)).Number + 1;
+            string start = stem[..Math.Min(stem.Length, 7 - number.ToString().Length)];
+            made.Add((start, number));
+            if (!entry.Equals(own, StringComparison.OrdinalIgnoreCase)) continue;
+            string type = name.Contains('.') ? name[name.LastIndexOf('.')..] : "";
+            return $"{start}~{number}{type[..Math.Min(type.Length, 4)]}";
+        }
+        return own;
+    }
+
+    static bool IsLong(string name)
+    {
+        int dot = name.IndexOf('.');
+        return name.Contains(' ') || (dot < 0 ? name.Length : dot) > 8 || (dot >= 0 && name.Length - dot > 4);
+    }
+
+    static bool SameStart(string stem, string start, int number)
+    {
+        int length = Math.Max(start.Length, Math.Min(stem.Length, 8) - 1 - number.ToString().Length);
+        return string.CompareOrdinal(stem, 0, start, 0, length) == 0;
     }
 
     /// <summary>True when a dosbox.conf has DOS commands in its [autoexec] part.</summary>
@@ -237,12 +292,15 @@ public static class DosBox
 
     /// <summary>Writes Roda's settings file and starts the game, or one of its programs, in DOSBox Staging. The process
     /// is DOSBox's.</summary>
-    public static Process Start(string exe, DosGame game, string? program, string config, DosMusic music)
+    public static Process Start(string exe, DosGame game, string? program, string config, DosMusic music, bool chosen)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(config)!);
         File.WriteAllText(config, Config(music));
-        var info = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = game.Folder };
-        foreach (string argument in Arguments(game, program, config)) info.ArgumentList.Add(argument);
+        var arguments = Arguments(game, program, config, chosen);
+        bool ownStart = !arguments.Contains(StartFile(config));
+        if (!ownStart) File.WriteAllText(StartFile(config), StartCommands(game, program));
+        var info = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = ownStart ? game.Folder : StartFolder(game, program) };
+        foreach (string argument in arguments) info.ArgumentList.Add(argument);
         return Quietly.Start(info);
     }
 }

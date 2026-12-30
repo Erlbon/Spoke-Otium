@@ -20,7 +20,8 @@ program that starts it:
 | Step | Why |
 |---|---|
 | Finds the console from the file | ares does not start a `.gb` file without the name of the console. The first bytes tell `.gb` and `.bin` files apart. This step cannot name a CD (`.cue`, `.chd`): for a CD, Roda sends the console that `scan` found |
-| Looks for the console's system file | Roda can ask for a missing file before ares starts. A checksum tells which file it is |
+| Looks for the console's system file | Roda can ask for a missing file before ares starts. A checksum tells which file it is. ares has no checksums for the Saturn, so its newest file is used for every region |
+| Gives a game its own saves folder when it needs one | ares names a save after the file name only. A second game with the same console and file name gets `Same name 2` in the saves folder. `Same names.json` there says which game has which |
 | Writes the settings file of ares | It sets the keys, Escape to leave the game, the folder for saves, and the system files. At first, ares has no keys set. All other settings stay as they are |
 | Starts ares in kiosk mode, in a window | ares then shows no menus and no file dialog |
 | Tries again with Direct3D when the video driver fails | On a PC with no graphics card, ares crashed with its own choice (OpenGL 3.2) |
@@ -63,7 +64,8 @@ carries a starting copy, and its Spokes page gets newer ones from the releases o
 
 - Each message is one line of JSON in UTF-8, with camelCase names. A field without a value is left out.
 - **Add fields, but never rename or remove them.**
-- Otium writes problems that do not stop the command to its error output.
+- Otium writes problems that do not stop the command to its error output. For example, `scan` names each file that it
+  could not read.
 
 | Command | Standard input | Answer |
 |---|---|---|

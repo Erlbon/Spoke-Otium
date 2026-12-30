@@ -12,10 +12,11 @@ public sealed record AresStart(string AresExe, string Game, string SettingsFile)
     /// <summary>The console. Null: found from the game file.</summary>
     public AresConsole? Console { get; init; }
 
-    /// <summary>System files the person pointed at; each is found by its checksum.</summary>
+    /// <summary>System files the person pointed at; each is found by its checksum. One without a known checksum is for
+    /// a console whose files ares names none for (the Saturn).</summary>
     public IReadOnlyList<string> SystemFilePaths { get; init; } = [];
 
-    /// <summary>Where saves go. Null leaves ares's own place.</summary>
+    /// <summary>Where saves go; see <see cref="SaveFolders"/>. Null leaves ares's own place.</summary>
     public string? SavesFolder { get; init; }
 
     /// <summary>The keys. Null leaves the bindings in the settings file as they are.</summary>
@@ -70,10 +71,16 @@ public static class AresLauncher
             return problems;
         }
 
-        systemFiles = start.SystemFilePaths.Where(File.Exists).Select(AresConsoles.IdentifySystemFile)
-            .OfType<FoundSystemFile>().ToList();
+        var given = start.SystemFilePaths.Where(File.Exists).Select(p => (Path: p, Found: AresConsoles.IdentifySystemFile(p))).ToList();
         var forThis = console;
         bool checkable = console.SystemFiles.Any(f => f.Sha256 is not null);
+        // nothing tells such a file's region, so the newest one is used for every region
+        string? newest = checkable ? null : given.LastOrDefault(g => g.Found is null).Path;
+        systemFiles =
+        [
+            .. given.Select(g => g.Found).OfType<FoundSystemFile>(),
+            .. newest is null ? [] : console.SystemFiles.Select(f => new FoundSystemFile(forThis, f, newest)),
+        ];
         if (console.NeedsSystemFile && checkable && !systemFiles.Any(f => f.Console == forThis))
         {
             var regions = console.SystemFiles.Select(f => f.Region).Distinct().ToList();
@@ -104,7 +111,7 @@ public static class AresLauncher
         {
             Keys = start.Keys,
             Pads = start.Pads,
-            SavesFolder = start.SavesFolder,
+            SavesFolder = start.SavesFolder is null ? null : SaveFolders.For(start.SavesFolder, console, start.Game),
             SystemFiles = systemFiles,
             HasSound = start.HasSound ?? WindowsHasSound(),
         }.ApplyTo(settings);
@@ -169,7 +176,8 @@ public static class AresLauncher
             }
             if (window != IntPtr.Zero)
             {
-                // Ending at once after the window shows is a failed start too.
+                Native.SetForegroundWindow(window);
+                // A crash at once after the window shows is a failed start too.
                 try { await process.WaitForExitAsync(cancellation).WaitAsync(start.StartGrace, cancellation); }
                 catch (TimeoutException) { }
             }
@@ -190,6 +198,11 @@ public static class AresLauncher
             int code = process.ExitCode;
             var said = AresOutput.Read(lines);
             bool crashed = code != 0 || AresOutput.VideoFailed(lines);
+            if (window != IntPtr.Zero && !crashed && said.Count == 0)
+            {
+                var left = new AresSession(process, console, output);
+                return new(left, false, new(left, []));   // the person left the game already
+            }
             IReadOnlyList<AresProblem> problems = said.Count > 0
                 ? said
                 : [new AresFailed(code, lines.LastOrDefault(l => l.StartsWith("error:", StringComparison.OrdinalIgnoreCase)))];

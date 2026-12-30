@@ -1,3 +1,4 @@
+using System.IO.Enumeration;
 using System.Text;
 
 namespace Otium.Engine;
@@ -22,21 +23,23 @@ public static class GameScanner
     /// Every game in the library's folders, sorted by console and name. Updates <see cref="GameLibrary.Known"/>.
     /// <paramref name="scummVm"/>, when ScummVM is on the PC, names the ScummVM games in a folder and the folders below
     /// it (<see cref="ScummVm.Detect"/>); their folders are then games, not places to look for files (3340A).
+    /// A file that cannot be read is told to <paramref name="skipped"/> and left out.
     /// </summary>
     public static IReadOnlyList<GameEntry> Scan(GameLibrary library, CancellationToken cancellation = default,
-        Func<string, IReadOnlyList<ScummVmGame>>? scummVm = null)
+        Func<string, IReadOnlyList<ScummVmGame>>? scummVm = null, Action<string>? skipped = null)
     {
         var found = new List<GameEntry>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var away = new List<string>();
         foreach (string folder in library.Folders)
         {
-            if (!Directory.Exists(folder)) continue;
+            if (!Directory.Exists(folder)) { away.Add(folder); continue; }
             var scummVmGames = (scummVm?.Invoke(folder) ?? [])
                 .ToLookup(g => Path.TrimEndingDirectorySeparator(g.Folder), StringComparer.OrdinalIgnoreCase);
-            Walk(folder, library, found, seen, scummVmGames, cancellation);
+            Walk(folder, library, found, seen, scummVmGames, skipped, cancellation);
         }
-        // what was learnt about files that are gone is forgotten
-        foreach (string gone in library.Known.Keys.Where(k => !seen.Contains(k)).ToList()) library.Known.Remove(gone);
+        // what was learnt about files that are gone is forgotten; a folder that is away may be on an unplugged drive
+        foreach (string gone in library.Known.Keys.Where(k => !seen.Contains(k) && !away.Any(f => GameLibrary.IsInside(k, f))).ToList()) library.Known.Remove(gone);
         return found.OrderBy(g => g.System is null ? int.MaxValue : IndexOf(g.System))
             .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
@@ -48,8 +51,12 @@ public static class GameScanner
     }
 
     static void Walk(string folder, GameLibrary library, List<GameEntry> found, HashSet<string> seen,
-        ILookup<string, ScummVmGame> scummVmGames, CancellationToken cancellation)
+        ILookup<string, ScummVmGame> scummVmGames, Action<string>? skipped, CancellationToken cancellation)
     {
+        // a DOS game in the library's own folder is that whole folder only when no other games are below it
+        string top = Path.TrimEndingDirectorySeparator(folder);
+        GameEntry? topDosGame = null;
+        int first = found.Count, firstBelow = first;
         var pending = new Stack<string>();
         pending.Push(folder);
         while (pending.Count > 0)
@@ -87,8 +94,12 @@ public static class GameScanner
             {
                 seen.Add(current);
                 foreach (string file in files) seen.Add(file);
-                found.Add(WithLastPlayed(dosGame, library));
-                continue;
+                if (current != top)
+                {
+                    found.Add(WithLastPlayed(dosGame, library));
+                    continue;
+                }
+                topDosGame = dosGame;
             }
 
             var tracks = TracksOfSheets(files);
@@ -96,11 +107,18 @@ public static class GameScanner
             {
                 cancellation.ThrowIfCancellationRequested();
                 if (tracks.Contains(file)) continue;
-                var game = DosBox.Floppy(file, library) ?? Read(file, library);
+                GameEntry? game;
+                try { game = DosBox.Floppy(file, library) ?? Read(file, library); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    skipped?.Invoke($"{file} was left out: {e.Message}");
+                    continue;
+                }
                 if (game is null) continue;
                 seen.Add(file);
                 found.Add(WithLastPlayed(game, library));
             }
+            if (current == top) firstBelow = found.Count;
             foreach (string sub in folders)
             {
                 try
@@ -109,9 +127,17 @@ public static class GameScanner
                     if ((attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) != 0) continue;
                 }
                 catch (IOException) { continue; }
+                catch (UnauthorizedAccessException) { continue; }
                 pending.Push(sub);
             }
         }
+
+        if (topDosGame is null) return;
+        if (found.Skip(firstBelow).Any(g => g.System is not null))
+            topDosGame = topDosGame with { Size = topDosGame.Dos!.Program is string program && File.Exists(program) ? new FileInfo(program).Length : 0 };
+        else
+            found.RemoveRange(first, found.Count - first);
+        found.Add(WithLastPlayed(topDosGame, library));
     }
 
     static GameEntry WithLastPlayed(GameEntry game, GameLibrary library) =>
@@ -128,6 +154,7 @@ public static class GameScanner
                 tracks.UnionWith(CueSheet.Files(cue));
             }
             catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
         // a ".gdi" names its tracks one per line: "1 0 4 2352 track01.bin 0"
         foreach (string gdi in files.Where(f => f.EndsWith(".gdi", StringComparison.OrdinalIgnoreCase)))
@@ -141,6 +168,7 @@ public static class GameScanner
                 }
             }
             catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
         return tracks;
     }
@@ -153,9 +181,7 @@ public static class GameScanner
         bool disc = DiscTypes.Contains(extension);
         if (!disc && !GameSystems.All.Any(s => s.Extensions.Contains(extension))) return null;
 
-        FileInfo info;
-        try { info = new FileInfo(file); }
-        catch (IOException) { return null; }
+        var info = new FileInfo(file);
         long written = info.LastWriteTimeUtc.Ticks;
 
         if (!library.Known.TryGetValue(file, out var known) || known.Size != info.Length || known.Written != written)
@@ -226,9 +252,18 @@ public static class GameScanner
         return new GameEntry(folder, system, name, FolderSize(folder), null);
     }
 
+    /// <summary>Folder links are not followed: one that points back up would never end.</summary>
     internal static long FolderSize(string folder)
     {
-        try { return new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); }
+        try
+        {
+            return new FileSystemEnumerable<long>(folder, (ref FileSystemEntry e) => e.Length,
+                new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
+            {
+                ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory,
+                ShouldRecursePredicate = (ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0,
+            }.Sum();
+        }
         catch (IOException) { return 0; }
         catch (UnauthorizedAccessException) { return 0; }
     }
@@ -258,6 +293,7 @@ public static class GameScanner
             }
         }
         catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         catch (ArgumentException) { }
         return null;
     }
